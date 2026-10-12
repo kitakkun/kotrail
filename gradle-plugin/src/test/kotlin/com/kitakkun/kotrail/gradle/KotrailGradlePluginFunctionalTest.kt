@@ -1200,24 +1200,30 @@ class KotrailGradlePluginFunctionalTest {
     }
 
     @Test
-    fun `a clean build reuses the configuration cache, under build logic that lists the main resources while configuring`() {
+    fun `a clean build reuses the configuration cache, with consumer rules on and off, under build logic that lists the main resources while configuring`() {
         writeSettings()
         writeFile("kotrail.yaml", "severity: warning\n")
         writeFile("src/main/kotlin/Retry.kt", RETRY_SOURCE)
-        writeBuild("kotrail {\n    configFile = file(\"kotrail.yaml\")\n}\n\n$RESOURCE_LISTING_BUILD_LOGIC")
+        val buildDirectory = File(projectDir, "build")
+        for (consumerRules in listOf(true, false)) {
+            writeBuild("kotrail {\n    configFile = file(\"kotrail.yaml\")\n    consumerRules = $consumerRules\n}\n\n$RESOURCE_LISTING_BUILD_LOGIC")
+            buildDirectory.deleteRecursively()
 
-        val first = runBuild("clean", "build", "--configuration-cache")
-        assertEquals(TaskOutcome.SUCCESS, first.task(":inspectResources")?.outcome, first.output)
-        // Not runBuild: Gradle does not reuse a configuration cache entry under
-        // --refresh-dependencies.
-        val second = GradleRunner.create()
-            .withProjectDir(projectDir)
-            .withArguments("clean", "build", "--configuration-cache")
-            .forwardOutput()
-            .build()
-        assertTrue(second.output.contains("Reusing configuration cache."), second.output)
-        ZipFile(File(projectDir, "build/libs/consumer.jar")).use { zip ->
-            assertTrue(zip.getEntry(ConsumerRules.RESOURCE_PATH) != null, zip.entries().asSequence().joinToString { it.name })
+            val first = runBuild("clean", "build", "--configuration-cache")
+            assertEquals(TaskOutcome.SUCCESS, first.task(":inspectResources")?.outcome, first.output)
+            // Not runBuild: Gradle does not reuse a configuration cache entry under
+            // --refresh-dependencies.
+            val second = GradleRunner.create()
+                .withProjectDir(projectDir)
+                .withArguments("clean", "build", "--configuration-cache")
+                .forwardOutput()
+                .build()
+            assertTrue(second.output.contains("Reusing configuration cache."), second.output)
+            assertEquals(if (consumerRules) TaskOutcome.SUCCESS else null, second.task(":kotrailConsumerRules")?.outcome, second.output)
+            assertEquals(consumerRules, File(buildDirectory, "kotrail/consumer-rules").exists())
+            ZipFile(File(buildDirectory, "libs/consumer.jar")).use { zip ->
+                assertEquals(consumerRules, zip.getEntry(ConsumerRules.RESOURCE_PATH) != null, zip.entries().asSequence().joinToString { it.name })
+            }
         }
     }
 

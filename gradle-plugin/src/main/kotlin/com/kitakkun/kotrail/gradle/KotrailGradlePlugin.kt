@@ -21,6 +21,7 @@ import org.jetbrains.kotlin.gradle.plugin.KotlinTargetsContainer
 import org.jetbrains.kotlin.gradle.plugin.SubpluginArtifact
 import org.jetbrains.kotlin.gradle.plugin.SubpluginOption
 import java.io.File
+import java.util.concurrent.Callable
 
 /**
  * Applies the Kotrail compiler plugin to the Kotlin compilations of the project, every one but
@@ -334,18 +335,22 @@ class KotrailGradlePlugin : KotlinCompilerPluginSupportPlugin {
      * and before the DSL is locked. The tasks that read the consumer files
      * (`export<Variant>ConsumerProguardFiles`, `merge<Variant>ConsumerProguardFiles`, which skip a
      * file that does not exist) depend on the task that writes it.
+     *
+     * With `consumerRules` off none of this is wired: nothing depends on the task, so it does not
+     * run and creates no directory, and no JAR or AAR carries the rules.
      */
     private fun addConsumerRules(target: Project) {
         val outputDirectory = target.layout.buildDirectory.dir(CONSUMER_RULES_DIRECTORY)
         val task = target.tasks.register(CONSUMER_RULES_TASK, KotrailConsumerRulesTask::class.java) { task ->
             task.description = "Writes the shrinker rules this module's consumers need for the inferred-fact annotations"
-            task.writeRules.set(extension.consumerRules)
             task.outputDirectory.set(outputDirectory)
         }
+        // Called when the copy's sources are resolved, after the build script has set `consumerRules`.
+        val rules = Callable<Any> { if (extension.consumerRules.get()) task else emptyList<Any>() }
         target.pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
             target.pluginManager.withPlugin("java") {
                 val main = target.extensions.getByType(SourceSetContainer::class.java).getByName(SourceSet.MAIN_SOURCE_SET_NAME)
-                target.tasks.named(main.processResourcesTaskName, ProcessResources::class.java) { it.from(task) }
+                target.tasks.named(main.processResourcesTaskName, ProcessResources::class.java) { it.from(rules) }
             }
         }
         target.pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
@@ -353,7 +358,7 @@ class KotrailGradlePlugin : KotlinCompilerPluginSupportPlugin {
             kotlin.targets.configureEach { kotlinTarget ->
                 if (kotlinTarget.platformType != KotlinPlatformType.jvm) return@configureEach
                 target.tasks.withType(Jar::class.java).configureEach { jar ->
-                    if (jar.name == kotlinTarget.artifactsTaskName) jar.from(task)
+                    if (jar.name == kotlinTarget.artifactsTaskName) jar.from(rules)
                 }
             }
         }
@@ -365,17 +370,18 @@ class KotrailGradlePlugin : KotlinCompilerPluginSupportPlugin {
             finalizeAndroidDsl(target, extension.consumerRules, CONSUMER_RULES_SKIPPED) { android ->
                 val defaultConfig = android.javaClass.getMethod("getDefaultConfig").invoke(android)
                 defaultConfig.javaClass.getMethod("consumerProguardFile", Any::class.java).invoke(defaultConfig, rulesFile.get())
+                dependOnConsumerRules(target, task)
             }
-            dependOnConsumerRules(target, task)
         }
         target.pluginManager.withPlugin("com.android.kotlin.multiplatform.library") {
             finalizeAndroidDsl(target, extension.consumerRules, CONSUMER_RULES_SKIPPED) { android ->
                 val missing = addConsumerKeepRules(android, rulesFile.get())
                 if (missing != null) {
                     target.logger.warn("Kotrail: found no $missing on the Android DSL of ${target.path}; $CONSUMER_RULES_SKIPPED.")
+                } else {
+                    dependOnConsumerRules(target, task)
                 }
             }
-            dependOnConsumerRules(target, task)
         }
     }
 

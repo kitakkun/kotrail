@@ -2,23 +2,18 @@ package com.kitakkun.kotrail.gradle
 
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
-import org.gradle.api.provider.Property
 import org.gradle.api.tasks.CacheableTask
-import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.TaskAction
 
 /**
  * Writes the shrinker rules a consumer of this module needs, as `META-INF/proguard/kotrail.pro`
  * under [outputDirectory]. A JVM library copies the directory into its JAR, where R8 reads the
- * file; an Android library points its `consumerProguardFiles` at the same file. With [writeRules]
- * off the directory stays empty.
+ * file; an Android library points its `consumerProguardFiles` at the same file. Nothing depends
+ * on the task while `consumerRules` is off.
  */
 @CacheableTask
 abstract class KotrailConsumerRulesTask : DefaultTask() {
-    @get:Input
-    abstract val writeRules: Property<Boolean>
-
     @get:OutputDirectory
     abstract val outputDirectory: DirectoryProperty
 
@@ -26,8 +21,6 @@ abstract class KotrailConsumerRulesTask : DefaultTask() {
     fun write() {
         val directory = outputDirectory.get().asFile
         directory.deleteRecursively()
-        directory.mkdirs()
-        if (!writeRules.get()) return
         val file = directory.resolve(ConsumerRules.RESOURCE_PATH)
         file.parentFile.mkdirs()
         file.writeText(ConsumerRules.TEXT)

@@ -43,7 +43,9 @@ abstract class KotrailExtension @Inject constructor(private val objects: ObjectF
      * through `consumerProguardFiles`, a multiplatform Android library
      * (`com.android.kotlin.multiplatform.library`) through `optimization.consumerKeepRules`; a
      * Kotlin/JVM module and the JVM targets of a multiplatform one ship them in the JAR as
-     * `META-INF/proguard/kotrail.pro`.
+     * `META-INF/proguard/kotrail.pro`. With it off nothing of this is wired: the task that writes
+     * the rules (`kotrailConsumerRules`) is no dependency of any other, so it creates no
+     * directory, and neither a JAR nor an AAR carries the rules.
      */
     abstract val consumerRules: Property<Boolean>
 
