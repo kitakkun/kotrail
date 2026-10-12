@@ -1,0 +1,8 @@
+Module: main
+  narrativeOrderFixesBlankLines.kt
+    KOTRAIL_HELPER_BEFORE_FIRST_USE: 48:1-50:1 ""; 50:36 "\n\n    private fun format(): String = \"first\""
+    KOTRAIL_HELPER_FAR_FROM_CALLER: 21:1-23:1 ""; 8:36 "\n\n    private fun format(): String = \"last\""
+    KOTRAIL_HELPER_FAR_FROM_CALLER: 40:1-42:1 ""; 27:36 "\n\n    private fun format(): String = \"middle\""
+    KOTRAIL_HELPER_FAR_FROM_CALLER: 68:1-72:1 ""; 55:44 "\n\n    private fun icon(): String = \"icon\"\n\n    private fun badge(): String = \"badge\""
+    KOTRAIL_HELPER_FAR_FROM_CALLER: 93:1-95:1 ""; 77:34 "\n\n    private fun icon(): String = \"icon\""
+    KOTRAIL_HELPER_FAR_FROM_CALLER: 95:1-97:1 ""; 79:35 "\n\n    private fun badge(): String = \"badge\""

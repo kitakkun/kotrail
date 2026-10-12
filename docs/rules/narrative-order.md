@@ -259,8 +259,8 @@ both, so only the tail is reported.
 
 ## Fix
 
-- **Order:** the function's lines (and one following blank line) are deleted and inserted after
-  its first user, separated by a blank line and indented like it.
+- **Order:** the function's lines are deleted and inserted after its first user, separated by a
+  blank line and indented like it.
 - **Distance:** when the helper and its caller are siblings, both top-level or both members of
   the same class body, the helper moves right after its caller, a run as one block in its order,
   and a private top-level property above its caller right before it. A helper property whose
@@ -268,6 +268,14 @@ both, so only the tail is reported.
   the order in which the two are initialized, and so does a run with such a member: the
   diagnostic comes without a fix. So does any other pair that is not siblings.
 - **Outside the caller's class:** no fix (see above).
+- **Blank lines:** a moved declaration leaves no gap behind. Its lines go with one of the blank
+  lines that set it apart, so that two members around it keep a single blank line between them:
+  the one above it when there are blank lines on both sides, else the one below it. A
+  declaration that ended its class or file goes with every blank line around it, so that none is
+  left before the closing brace, and declarations that sat one after another go as one block.
+  Two fixes of one round that move two neighbors away then delete touching ranges, and both
+  apply; only the first two members of a class body, with the opening brace above the first,
+  share the blank line between them, and the second fix waits for the next round.
 - **What goes along:** a fix of either check also moves the private functions of the same
   container that only the moved declarations call, transitively, when the move would otherwise
   leave them out of place: above their first caller, or, where the distance check runs, apart
@@ -301,6 +309,10 @@ both, so only the tail is reported.
 - `compiler-tests/testData/diagnostics/narrativeOrderFixes.kt`, with the fixes it records in
   `narrativeOrderFixes.fixes.txt`: the functions each fix takes along, and those it leaves,
   among them one that another fix of the same round would leave far behind.
+- `compiler-tests/testData/diagnostics/narrativeOrderFixesBlankLines.kt`, with its fixes in
+  `narrativeOrderFixesBlankLines.fixes.txt`: the blank lines a moved declaration takes along,
+  from the end, the middle and the start of a class, a run, and two neighbors moved by two
+  fixes.
 - The `kotrailFix` functional tests of the Gradle plugin: the block move of a far run, and
   rounds of fixes after which a compilation reports nothing of this rule.
 

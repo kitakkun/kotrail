@@ -84,22 +84,78 @@ class FixBuilder private constructor(
 
     /**
      * Deletes the line of [source]: from the start of the indentation before it (see
-     * [indentStart]) through the newline that ends it, when one follows directly. With
-     * [trailingBlankLine], a blank line after that newline goes too, so that a declaration set
-     * apart by blank lines leaves no double gap.
+     * [indentStart]) through the newline that ends it, when one follows directly.
      */
-    fun deleteLines(source: KtSourceElement, trailingBlankLine: Boolean): FixEdit {
-        val start = indentStart(source.startOffset)
-        var end = source.endOffset - base
-        if (text.getOrNull(end) == '\n') {
-            end++
-            if (trailingBlankLine) {
-                var blank = end
-                while (blank < text.length && text[blank] != '\n' && text[blank].isWhitespace()) blank++
-                if (text.getOrNull(blank) == '\n') end = blank + 1
+    fun deleteLines(source: KtSourceElement): FixEdit {
+        val (start, end) = linesOf(source)
+        return FixEdit(base + start, base + end, "")
+    }
+
+    /**
+     * Deletes the lines of the declarations [sources] (see [deleteLines]) with the blank lines
+     * that set them apart, so that their container reads as it would have without them.
+     * Declarations with nothing but whitespace between them go as one run, one edit.
+     *
+     * A run that ends its container, with nothing but whitespace after it up to the closing
+     * brace or the end of the file, takes every blank line above it and below it: no blank line
+     * is left before the brace. Any other run takes one blank line: the one right above it when
+     * there are blank lines on both sides, else the one right below it, if any. Taking the one
+     * above makes the deletions of two neighbors, by two fixes of one round, touch rather than
+     * overlap, so that both apply; they still overlap for the first two members of a class body,
+     * where nothing but the opening brace is above the first.
+     */
+    private fun deleteDeclarations(sources: List<KtSourceElement>): List<FixEdit> {
+        val runs = mutableListOf<Pair<Int, Int>>()
+        for ((start, end) in sources.map(::linesOf).sortedBy { it.first }) {
+            val last = runs.lastOrNull()
+            if (last != null && text.substring(last.second, maxOf(last.second, start)).isBlank()) {
+                runs[runs.lastIndex] = last.first to maxOf(last.second, end)
+            } else {
+                runs += start to end
             }
         }
-        return FixEdit(start, base + end, "")
+        return runs.map { (start, end) -> deleteRun(start, end) }
+    }
+
+    /** Deletes the lines from [start] to [end] in [text], a run of [deleteDeclarations], with the blank lines it takes. */
+    private fun deleteRun(start: Int, end: Int): FixEdit {
+        val above = blankLinesAbove(start)
+        val below = blankLineBelow(end)
+        val next = (end until text.length).firstOrNull { !text[it].isWhitespace() }
+        val (from, to) = when {
+            next == null -> (above.firstOrNull() ?: start) to text.length
+            text[next] == '}' -> (above.firstOrNull() ?: start) to maxOf(end, text.lastIndexOf('\n', next) + 1)
+            above.isNotEmpty() && below != null -> above.last() to end
+            else -> start to (below ?: end)
+        }
+        return FixEdit(base + from, base + to, "")
+    }
+
+    /** The indices in [text] where the lines of [source] start and end, past its newline (see [deleteLines]). */
+    private fun linesOf(source: KtSourceElement): Pair<Int, Int> {
+        val start = indentStart(source.startOffset) - base
+        val end = source.endOffset - base
+        return start to if (text.getOrNull(end) == '\n') end + 1 else end
+    }
+
+    /** The starts in [text] of the blank lines right above the line that starts at [lineStart], topmost first. */
+    private fun blankLinesAbove(lineStart: Int): List<Int> {
+        val starts = ArrayDeque<Int>()
+        var end = lineStart
+        while (end > 0 && text[end - 1] == '\n') {
+            val start = text.lastIndexOf('\n', end - 2) + 1
+            if (!text.substring(start, end - 1).isBlank()) break
+            starts.addFirst(start)
+            end = start
+        }
+        return starts
+    }
+
+    /** The end, past its newline, of the blank line that starts at [lineStart], or `null` when that line is not blank. */
+    private fun blankLineBelow(lineStart: Int): Int? {
+        var index = lineStart
+        while (index < text.length && text[index] != '\n' && text[index].isWhitespace()) index++
+        return if (text.getOrNull(index) == '\n') index + 1 else null
     }
 
     /**
@@ -109,45 +165,47 @@ class FixBuilder private constructor(
      */
     fun moveBefore(source: KtSourceElement, anchor: KtSourceElement): List<FixEdit> {
         val moved = textOf(source) ?: return emptyList()
-        return listOf(deleteLines(source, trailingBlankLine = false), insertBefore(anchor, "$moved\n${indentAt(anchor.startOffset)}"))
+        return listOf(deleteLines(source), insertBefore(anchor, "$moved\n${indentAt(anchor.startOffset)}"))
     }
 
     /**
      * Moves the declaration [source] before [anchor], separated from it by a blank line and
-     * indented like it: the declaration's lines and the blank line that follows them are
-     * deleted, and its text inserted before the anchor. Empty when the declaration has no text.
+     * indented like it: the declaration's lines are deleted with a blank line next to them (see
+     * [deleteDeclarations]), and its text inserted before the anchor. Empty when the declaration
+     * has no text.
      */
     fun moveDeclarationBefore(source: KtSourceElement, anchor: KtSourceElement): List<FixEdit> = moveDeclarationsBefore(listOf(source), anchor)
 
     /**
      * Moves the declarations [sources], in their order, before [anchor] as one block, like
-     * [moveDeclarationBefore] does one: each one's lines and the blank line that follows them are
-     * deleted, and their texts inserted before the anchor, each followed by a blank line and the
-     * anchor's indentation. Empty when one of them has no text.
+     * [moveDeclarationBefore] does one: their lines are deleted with the blank lines that set
+     * them apart (see [deleteDeclarations]), and their texts inserted before the anchor, each
+     * followed by a blank line and the anchor's indentation. Empty when one of them has no text.
      */
     fun moveDeclarationsBefore(sources: List<KtSourceElement>, anchor: KtSourceElement): List<FixEdit> {
         val moved = sources.map { textOf(it) ?: return emptyList() }
         val indent = indentAt(anchor.startOffset)
-        return sources.map { deleteLines(it, trailingBlankLine = true) } + insertBefore(anchor, moved.joinToString("") { "$it\n\n$indent" })
+        return deleteDeclarations(sources) + insertBefore(anchor, moved.joinToString("") { "$it\n\n$indent" })
     }
 
     /**
      * Moves the declaration [source] after [anchor], separated from it by a blank line and
-     * indented like it: the declaration's lines and the blank line that follows them are
-     * deleted, and its text inserted after the anchor. Empty when the declaration has no text.
+     * indented like it: the declaration's lines are deleted with a blank line next to them (see
+     * [deleteDeclarations]), and its text inserted after the anchor. Empty when the declaration
+     * has no text.
      */
     fun moveAfter(source: KtSourceElement, anchor: KtSourceElement): List<FixEdit> = moveDeclarationsAfter(listOf(source), anchor)
 
     /**
      * Moves the declarations [sources], in their order, after [anchor] as one block, like
-     * [moveAfter] does one: each one's lines and the blank line that follows them are deleted,
-     * and their texts inserted after the anchor, each preceded by a blank line and the anchor's
-     * indentation. Empty when one of them has no text.
+     * [moveAfter] does one: their lines are deleted with the blank lines that set them apart
+     * (see [deleteDeclarations]), and their texts inserted after the anchor, each preceded by a
+     * blank line and the anchor's indentation. Empty when one of them has no text.
      */
     fun moveDeclarationsAfter(sources: List<KtSourceElement>, anchor: KtSourceElement): List<FixEdit> {
         val moved = sources.map { textOf(it) ?: return emptyList() }
         val indent = indentAt(anchor.startOffset)
-        return sources.map { deleteLines(it, trailingBlankLine = true) } + insertAfter(anchor, moved.joinToString("") { "\n\n$indent$it" })
+        return deleteDeclarations(sources) + insertAfter(anchor, moved.joinToString("") { "\n\n$indent$it" })
     }
 
     /**

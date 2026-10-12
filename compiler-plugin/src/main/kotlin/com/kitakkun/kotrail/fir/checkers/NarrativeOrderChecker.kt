@@ -105,9 +105,9 @@ object NarrativeOrderChecker : FirFileChecker(MppCheckerKind.Common) {
     }
 
     /**
-     * Deletes the [moved] declarations, the helper first (the lines of each, and one blank line
-     * after it), and inserts them in that order after the user, each separated by a blank line and
-     * indented alike.
+     * Deletes the [moved] declarations, the helper first, with the blank lines that set them apart
+     * ([FixBuilder.moveDeclarationsAfter]), and inserts them in that order after the user, each
+     * separated by a blank line and indented alike.
      */
     private fun moveAfterFix(moved: List<KtSourceElement>, user: KtSourceElement, container: KtSourceElement?): List<FixEdit> =
         FixBuilder.over(container)?.moveDeclarationsAfter(moved, user) ?: emptyList()
