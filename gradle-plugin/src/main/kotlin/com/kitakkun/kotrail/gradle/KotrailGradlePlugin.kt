@@ -9,6 +9,8 @@ import org.gradle.api.tasks.TaskProvider
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.SourceSet
 import org.gradle.api.tasks.SourceSetContainer
+import org.gradle.language.jvm.tasks.ProcessResources
+import org.gradle.jvm.tasks.Jar
 import org.jetbrains.kotlin.gradle.plugin.FilesOptionKind
 import org.jetbrains.kotlin.gradle.plugin.FilesSubpluginOption
 import org.jetbrains.kotlin.gradle.plugin.KotlinBasePlugin
@@ -312,11 +314,14 @@ class KotrailGradlePlugin : KotlinCompilerPluginSupportPlugin {
      * [ConsumerRules]), for the libraries of earlier versions an app may also shrink, written by
      * one task:
      *
-     * - A Kotlin/JVM module, and every JVM target of a multiplatform one, gets the task's output
-     *   as a resource directory of its main compilation, so the JAR carries
+     * - A Kotlin/JVM module gets the task's output copied by `processResources`, and every JVM
+     *   target of a multiplatform one by its JAR task (`jvmJar`), so the JAR carries
      *   `META-INF/proguard/kotrail.pro`, which R8 reads from every dependency JAR. Not the
-     *   `androidJvm` target of a multiplatform module: its resources end up in the AAR's
-     *   `classes.jar`, where they are not consumer rules.
+     *   `androidJvm` target of a multiplatform module: its JAR is the AAR's `classes.jar`, where
+     *   the file would not be a consumer rule. The output is no resource directory of a source
+     *   set: plugins that look through the resources while the configuration cache stores the
+     *   task graph, such as the IntelliJ Platform Gradle plugin, would list a directory that only
+     *   exists after a build, and the first build after a clean one would not reuse the cache.
      * - An Android library (`com.android.library`) gets the file in
      *   `defaultConfig.consumerProguardFiles`, which the AAR ships as its `proguard.txt`.
      * - A multiplatform Android library (`com.android.kotlin.multiplatform.library`) gets it in
@@ -337,25 +342,24 @@ class KotrailGradlePlugin : KotlinCompilerPluginSupportPlugin {
             task.writeRules.set(extension.consumerRules)
             task.outputDirectory.set(outputDirectory)
         }
-        val directory = task.flatMap { it.outputDirectory }
         target.pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
             target.pluginManager.withPlugin("java") {
-                target.extensions.getByType(SourceSetContainer::class.java)
-                    .named(SourceSet.MAIN_SOURCE_SET_NAME) { it.resources.srcDir(directory) }
+                val main = target.extensions.getByType(SourceSetContainer::class.java).getByName(SourceSet.MAIN_SOURCE_SET_NAME)
+                target.tasks.named(main.processResourcesTaskName, ProcessResources::class.java) { it.from(task) }
             }
         }
         target.pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
             val kotlin = target.extensions.getByName("kotlin") as KotlinTargetsContainer
             kotlin.targets.configureEach { kotlinTarget ->
                 if (kotlinTarget.platformType != KotlinPlatformType.jvm) return@configureEach
-                kotlinTarget.compilations.configureEach { compilation ->
-                    if (compilation.name == KotlinCompilation.MAIN_COMPILATION_NAME) compilation.defaultSourceSet.resources.srcDir(directory)
+                target.tasks.withType(Jar::class.java).configureEach { jar ->
+                    if (jar.name == kotlinTarget.artifactsTaskName) jar.from(task)
                 }
             }
         }
         // The fixed location, not the task's output: `finalizeDsl` reads it during configuration,
         // and Gradle does not allow reading a task's output before the task has run.
-        // `dependOnConsumerRules` stands in for the task dependency that `directory` carries.
+        // `dependOnConsumerRules` stands in for the task dependency that the output carries.
         val rulesFile = outputDirectory.map { it.file(ConsumerRules.RESOURCE_PATH).asFile }
         target.pluginManager.withPlugin("com.android.library") {
             finalizeAndroidDsl(target, extension.consumerRules, CONSUMER_RULES_SKIPPED) { android ->

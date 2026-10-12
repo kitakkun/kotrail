@@ -398,14 +398,17 @@ and the plugin ships it to the module's consumers in three layouts:
 
 | Layout | How the rule ships |
 |---|---|
-| `org.jetbrains.kotlin.jvm`, and every `jvm` target of `org.jetbrains.kotlin.multiplatform` | As a resource of the main compilation, so the JAR carries `META-INF/proguard/kotrail.pro`, which R8 reads from every dependency JAR. |
+| `org.jetbrains.kotlin.jvm`, and every `jvm` target of `org.jetbrains.kotlin.multiplatform` | Copied into the JAR as `META-INF/proguard/kotrail.pro`, which R8 reads from every dependency JAR: by `processResources` in a Kotlin/JVM module, by the target's JAR task (`jvmJar`) in a multiplatform one. |
 | `com.android.library` | In `defaultConfig.consumerProguardFiles`, which the AAR ships as its `proguard.txt`. |
 | `com.android.kotlin.multiplatform.library` | In `optimization.consumerKeepRules` of the `android { }` DSL (with `publish = true`), which the AAR ships as its `proguard.txt`. |
 
 The Android routes are set in `androidComponents.finalizeDsl`, after the build script has run. The
-`androidJvm` target of a multiplatform module does not get the resource: resources end up in the
-AAR's `classes.jar`, where they are not consumer rules. A build wired another way (a hand-wired
-compiler plugin, see below) adds the rule to its consumer rules itself.
+`androidJvm` target of a multiplatform module does not get the file: its JAR is the AAR's
+`classes.jar`, where the file would not be a consumer rule. The rules directory is no resource
+directory of a source set, so a plugin that looks through the resource directories while the
+configuration cache stores the task graph does not find a directory there that only a build
+creates, and the build after a clean one reuses the cache. A build wired another way (a
+hand-wired compiler plugin, see below) adds the rule to its consumer rules itself.
 
 ## Without the Gradle plugin
 

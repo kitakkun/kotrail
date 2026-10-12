@@ -10,9 +10,9 @@ import org.gradle.api.tasks.TaskAction
 
 /**
  * Writes the shrinker rules a consumer of this module needs, as `META-INF/proguard/kotrail.pro`
- * under [outputDirectory]. The directory is a resource directory of a JVM library's main
- * compilation, so the file ships in the JAR, where R8 reads it; an Android library points its
- * `consumerProguardFiles` at the same file. With [writeRules] off the directory stays empty.
+ * under [outputDirectory]. A JVM library copies the directory into its JAR, where R8 reads the
+ * file; an Android library points its `consumerProguardFiles` at the same file. With [writeRules]
+ * off the directory stays empty.
  */
 @CacheableTask
 abstract class KotrailConsumerRulesTask : DefaultTask() {

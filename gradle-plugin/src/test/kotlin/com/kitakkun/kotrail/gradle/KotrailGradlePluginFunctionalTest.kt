@@ -1200,13 +1200,14 @@ class KotrailGradlePluginFunctionalTest {
     }
 
     @Test
-    fun `a clean build reuses the configuration cache`() {
+    fun `a clean build reuses the configuration cache, under build logic that lists the main resources while configuring`() {
         writeSettings()
         writeFile("kotrail.yaml", "severity: warning\n")
         writeFile("src/main/kotlin/Retry.kt", RETRY_SOURCE)
-        writeBuild("kotrail {\n    configFile = file(\"kotrail.yaml\")\n}")
+        writeBuild("kotrail {\n    configFile = file(\"kotrail.yaml\")\n}\n\n$RESOURCE_LISTING_BUILD_LOGIC")
 
-        runBuild("clean", "build", "--configuration-cache")
+        val first = runBuild("clean", "build", "--configuration-cache")
+        assertEquals(TaskOutcome.SUCCESS, first.task(":inspectResources")?.outcome, first.output)
         // Not runBuild: Gradle does not reuse a configuration cache entry under
         // --refresh-dependencies.
         val second = GradleRunner.create()
@@ -1215,6 +1216,9 @@ class KotrailGradlePluginFunctionalTest {
             .forwardOutput()
             .build()
         assertTrue(second.output.contains("Reusing configuration cache."), second.output)
+        ZipFile(File(projectDir, "build/libs/consumer.jar")).use { zip ->
+            assertTrue(zip.getEntry(ConsumerRules.RESOURCE_PATH) != null, zip.entries().asSequence().joinToString { it.name })
+        }
     }
 
     @Test
@@ -1877,6 +1881,9 @@ class KotrailGradlePluginFunctionalTest {
 
         val jvm = File(repo, "com/example/lib-jvm/1.0")
         assertTrue(File(jvm, "lib-jvm-1.0.jar").isFile, jvm.list().orEmpty().joinToString())
+        ZipFile(File(jvm, "lib-jvm-1.0.jar")).use { zip ->
+            assertTrue(zip.getEntry(ConsumerRules.RESOURCE_PATH) != null, zip.entries().asSequence().joinToString { it.name })
+        }
         val facts = File(jvm, "lib-jvm-1.0-kotrail-facts.facts")
         assertTrue(facts.isFile, jvm.list().orEmpty().joinToString())
         assertTrue(facts.readText().contains("\"id\": \"lib/retry\""), facts.readText())
@@ -2176,6 +2183,25 @@ class KotrailGradlePluginFunctionalTest {
         const val RETRY_SOURCE = "fun retry(times: Int): Int {\n    require(times >= 0)\n    return times\n}\n"
 
         const val LERP_SOURCE = "internal fun lerp(a: Double, b: Double, t: Double): Double = a + (b - a) * t\n"
+
+        /**
+         * Build logic that lists every main resource directory, and its `META-INF`, while the
+         * configuration cache stores the task graph, as a plugin does that looks for descriptors
+         * among the resources to decide what to build.
+         */
+        val RESOURCE_LISTING_BUILD_LOGIC = """
+            val resourceFiles = provider {
+                sourceSets.main.get().resources.srcDirs
+                    .flatMap { listOf(it, it.resolve("META-INF")) }
+                    .flatMap { directory -> directory.listFiles().orEmpty().map { it.name } }
+                    .sorted()
+            }
+            val inspectResources by tasks.registering {
+                inputs.property("resourceFiles", resourceFiles)
+                doLast { }
+            }
+            tasks.named("assemble") { dependsOn(inspectResources) }
+        """.trimIndent()
 
         val NOT_NULL_ASSERTION_VIOLATION = """
             class Cases {
