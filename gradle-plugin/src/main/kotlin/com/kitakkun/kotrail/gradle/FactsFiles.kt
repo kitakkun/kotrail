@@ -259,11 +259,17 @@ internal class FactsFiles(
     /**
      * The facts files of what [compilation] compiles against: its project dependencies' facts
      * variants through variant reselection, the classifier artifacts of its external modules, and
-     * the facts files of its associated compilations.
+     * the facts files of its associated compilations. Every one of them that this build writes
+     * comes with the task that writes it, so that the options ([FactsOptions]) are worked out when
+     * the compile task runs: worked out while the configuration cache stores the task graph, the
+     * check for the files that exist would tie the entry to whether they existed then, and the
+     * build after a clean one would not reuse it.
      */
     private fun factsOfDependencies(compilation: KotlinCompilation<*>): FileCollection {
         val associated = project.files(
-            compilation.allAssociatedCompilations.filter { it.isJvmLike() }.map { factsFileFor(it) },
+            compilation.allAssociatedCompilations.filter { it.isJvmLike() }.map {
+                project.files(factsFileFor(it)).builtBy(it.compileTaskProvider)
+            },
         )
         val classpath = project.configurations.findByName(compilation.compileDependencyConfigurationName)
             ?: return associated

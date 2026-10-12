@@ -1200,6 +1200,24 @@ class KotrailGradlePluginFunctionalTest {
     }
 
     @Test
+    fun `a clean build reuses the configuration cache`() {
+        writeSettings()
+        writeFile("kotrail.yaml", "severity: warning\n")
+        writeFile("src/main/kotlin/Retry.kt", RETRY_SOURCE)
+        writeBuild("kotrail {\n    configFile = file(\"kotrail.yaml\")\n}")
+
+        runBuild("clean", "build", "--configuration-cache")
+        // Not runBuild: Gradle does not reuse a configuration cache entry under
+        // --refresh-dependencies.
+        val second = GradleRunner.create()
+            .withProjectDir(projectDir)
+            .withArguments("clean", "build", "--configuration-cache")
+            .forwardOutput()
+            .build()
+        assertTrue(second.output.contains("Reusing configuration cache."), second.output)
+    }
+
+    @Test
     fun `a change to a library's facts alone recompiles the module that depends on it`() {
         writeSettings(include = listOf("lib"))
         writeFile("kotrail.yaml", "severity: warning\n")
