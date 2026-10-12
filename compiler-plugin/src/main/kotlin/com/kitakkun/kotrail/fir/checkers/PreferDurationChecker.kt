@@ -13,6 +13,7 @@ import org.jetbrains.kotlin.fir.analysis.checkers.MppCheckerKind
 import org.jetbrains.kotlin.fir.analysis.checkers.context.CheckerContext
 import org.jetbrains.kotlin.fir.analysis.checkers.expression.FirFunctionCallChecker
 import org.jetbrains.kotlin.fir.analysis.checkers.unsubstitutedScope
+import org.jetbrains.kotlin.fir.containingClassLookupTag
 import org.jetbrains.kotlin.fir.declarations.isDeprecationLevelHidden
 import org.jetbrains.kotlin.fir.declarations.isJavaOrEnhancement
 import org.jetbrains.kotlin.fir.expressions.FirExpression
@@ -24,8 +25,8 @@ import org.jetbrains.kotlin.fir.isVisible
 import org.jetbrains.kotlin.fir.references.toResolvedNamedFunctionSymbol
 import org.jetbrains.kotlin.fir.resolve.fullyExpandedType
 import org.jetbrains.kotlin.fir.resolve.providers.symbolProvider
+import org.jetbrains.kotlin.fir.resolve.toClassSymbol
 import org.jetbrains.kotlin.fir.scopes.getFunctions
-import org.jetbrains.kotlin.fir.symbols.impl.FirClassSymbol
 import org.jetbrains.kotlin.fir.symbols.impl.FirNamedFunctionSymbol
 import org.jetbrains.kotlin.fir.symbols.impl.FirTypeParameterSymbol
 import org.jetbrains.kotlin.fir.types.ConeClassLikeType
@@ -60,9 +61,10 @@ import org.jetbrains.kotlin.types.ConstantValueKind
  * delay(0)                                    // fine here: noOpCall reports a wait that does nothing
  * ```
  *
- * The overload is a function of the same name in the callee's package or class, visible from
- * the call and not hidden by a deprecation, with the same extension receiver, the same number of
- * parameters, `Duration` at the literal's position and every other parameter of the same type.
+ * The overload is a function of the same name in the callee's package or class (a local class
+ * or an object expression included), visible from the call and not hidden by a deprecation,
+ * with the same extension receiver, the same number of parameters, `Duration` at the literal's
+ * position and every other parameter of the same type.
  * A call that also passes a `TimeUnit` or a `ChronoUnit` already carries its unit and is skipped
  * whole. Only literals are reported, through a unary minus or plus written on one: any other
  * expression, a constant or a pass-through parameter, already has a name. Zero and negative
@@ -147,17 +149,19 @@ object PreferDurationChecker : FirFunctionCallChecker(MppCheckerKind.Common) {
 
     /**
      * Whether a function of the same name next to this one, callable from here, takes a `Duration` at
-     * [position] and otherwise the same receiver and parameters.
+     * [position] and otherwise the same receiver and parameters. A member's class is the container
+     * its own symbol names: the symbol provider finds classes by name, and fails the compilation
+     * when asked for an object expression's.
      */
     context(context: CheckerContext)
     private fun FirNamedFunctionSymbol.hasDurationOverload(position: Int, call: FirFunctionCall): Boolean {
         val session = context.session
         val id = callableId
-        val classId = id.classId
-        val siblings: List<FirNamedFunctionSymbol> = if (classId == null) {
+        val ownerTag = containingClassLookupTag()
+        val siblings: List<FirNamedFunctionSymbol> = if (ownerTag == null) {
             session.symbolProvider.getTopLevelFunctionSymbols(id.packageName, id.callableName)
         } else {
-            val owner = session.symbolProvider.getClassLikeSymbolByClassId(classId) as? FirClassSymbol<*> ?: return false
+            val owner = ownerTag.toClassSymbol(session) ?: return false
             owner.unsubstitutedScope(context).getFunctions(id.callableName)
         }
         val own = valueParameterSymbols.map { it.resolvedReturnType.shape(session, typeParameterSymbols) }

@@ -58,8 +58,9 @@ of the app has no way to see the change. Both are what an assistant writes when 
 
 - The property is a `val`, a `const`, a `lateinit var` (set once, before any composition), a
   delegated `var` (`by mutableStateOf(...)`, `by Delegates.observable(...)`), a `var` whose
-  type is a `State`, or an extension `var` (`var SemanticsPropertyReceiver.selected`), whose
-  setter writes into its receiver: `Modifier.semantics { selected = true }` is not shared state.
+  type is a `State` (an object expression that implements `State` included), or an extension
+  `var` (`var SemanticsPropertyReceiver.selected`), whose setter writes into its receiver:
+  `Modifier.semantics { selected = true }` is not shared state.
 - The read and the write are the lazy-init idiom, which writes once and reads what it wrote:
   `default ?: Locale.getDefault().also { default = it }`, or `if (default == null) default = ...`.
   That is a memo, not state that changes under the composable.
@@ -93,4 +94,7 @@ rule covers the value that is never observed at all.
 body with a flag saying whether the current lambda runs during composition: inline
 non-composable callees, `@Composable` parameter types and `remember*` keep the flag, every other
 lambda clears it. A global `var` is a `FirPropertySymbol` that is `isVar`, not local, not
-`lateinit`, without a delegate, and whose `callableId` has no class or an `object` class.
+`lateinit`, without a delegate, and whose `callableId` has no class or an `object` class. Whether
+its type is a `State` is read from the type's own class symbol, which a private `var` holding an
+object expression has as well: asked for that object's ClassId, the symbol provider would fail
+the compilation.

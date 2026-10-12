@@ -162,7 +162,9 @@ First is by where the callee's name starts, so a call comes before the calls in 
 `System.setProperty(key, System.getenv(key))` names `System.setProperty`. The calls in its
 receiver come before it: for `Image.makeFromEncoded(png).close()` that is `makeFromEncoded`,
 which decodes, and not `close`. A member of a companion object is named by its class
-(`Image.makeFromEncoded`). A constructor or a getter is weighed last and named only when the
+(`Image.makeFromEncoded`), and a member an object expression inherits by the class that declares
+it (`received.add(request)` on an `object : ArrayList<Int>() {}` names `ArrayList.add`), the
+object having no name. A constructor or a getter is weighed last and named only when the
 block calls nothing else; `writeAndRecord(StringBuilder(label))` around a project's own
 `writeAndRecord` that reaches no call out names `StringBuilder`.
 
@@ -284,6 +286,10 @@ most three functions deep; it takes that candidate's name and preference. The ca
 first preferred
 candidate (a function-typed invocation, or a call out that is neither a constructor nor a
 getter) by the start of its callee reference, and only without one the first constructor or
-getter.
+getter. Its owner in the message is the container its own symbol names
+(`containingClassLookupTag`), a companion standing for the class around it; a member of an object
+expression is named as the declaration it copies (`unwrapFakeOverrides`). The symbol provider is
+never asked for the owner by ClassId: an object expression's has no class behind it there, and
+the request fails the compilation.
 `guardedScopes` is matched against the callee of the launcher's receiver and arguments, by its
 own fully qualified name and that of the member a fake override copies.

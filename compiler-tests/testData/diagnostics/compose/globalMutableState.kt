@@ -3,6 +3,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -119,6 +120,16 @@ fun Selectable() {
 fun reset() {
     isDarkTheme = false
     Session.user = null
+}
+
+private var fixedState = object : State<Int> {
+    override val value: Int get() = 0
+}
+
+// Not reported: a var holding an object expression that implements State is a State.
+@Composable
+fun FixedLabel() {
+    Text("${fixedState.value}")
 }
 
 /* GENERATED_FIR_TAGS: additiveExpression, assignment, classDeclaration, companionObject, const, elvisExpression,

@@ -46,7 +46,8 @@ It reports only literals: a named constant already says what it is.
   literal's position, and every other parameter of the same type.
 
 That covers `kotlinx.coroutines.delay`, `withTimeout`, `withTimeoutOrNull`, `Flow.debounce`,
-`Flow.sample`, and any project function, member or top-level, that offers both forms.
+`Flow.sample`, and any project function, member or top-level, that offers both forms, a member
+of a local class or an object expression included.
 
 ## When it stays quiet
 
@@ -88,6 +89,9 @@ alone. [No-op call](no-op-call.md) reports a wait of zero or less, which does no
 argument mapping, skips the call when an argument's type is `TimeUnit` or `ChronoUnit`, and for
 each positive integer literal passed to an `Int` or `Long` parameter looks for the `Duration`
 overload among the functions of the same name in the callee's package (top-level) or class
-scope (members). Parameter types are compared by class and type arguments, with the function's
-own type parameters compared by position, since each overload declares its own; visibility goes
-through the compiler's visibility checker from the call's file and containing declarations.
+scope (members). The class is the container the callee's own symbol names, so a member of a
+local class or an object expression finds its siblings too; the symbol provider finds classes by
+the name the program writes, and fails the compilation when asked for an object expression's.
+Parameter types are compared by class and type arguments, with the function's own type
+parameters compared by position, since each overload declares its own; visibility goes through
+the compiler's visibility checker from the call's file and containing declarations.

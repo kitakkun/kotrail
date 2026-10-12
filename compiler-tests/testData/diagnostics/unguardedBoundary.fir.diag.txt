@@ -31,3 +31,5 @@
 /unguardedBoundary.kt:(11793,11817): error: [Kotrail] This catch at a boundary handles only 'IllegalStateException': any other failure from 'sendAndRecord' (which calls 'OutputStream.write') ends 'launch' here, and only the default handler sees it. Catch Exception here as well and log or report it, or install a CoroutineExceptionHandler where the scope is created. (KOTRAIL_BOUNDARY_UNGUARDED)
 
 /unguardedBoundary.kt:(12072,12096): error: [Kotrail] This catch at a boundary handles only 'IllegalStateException': any other failure from 'relay' (which calls 'OutputStream.write') ends 'launch' here, and only the default handler sees it. Catch Exception here as well and log or report it, or install a CoroutineExceptionHandler where the scope is created. (KOTRAIL_BOUNDARY_UNGUARDED)
+
+/unguardedBoundary.kt:(13818,13832): error: [Kotrail] This catch at a boundary handles only 'IOException': any other failure from 'ArrayList.add' ends 'launch' here, and only the default handler sees it. Catch Exception here as well and log or report it, or install a CoroutineExceptionHandler where the scope is created. (KOTRAIL_BOUNDARY_UNGUARDED)

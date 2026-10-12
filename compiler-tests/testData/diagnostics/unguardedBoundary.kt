@@ -447,6 +447,22 @@ class Inspector(private val scope: CoroutineScope, private val out: OutputStream
     }
 }
 
+class Collector(private val scope: CoroutineScope) {
+    // Reported: the member an object expression inherits is library code, named by the class that declares it.
+    val requests = Channel<Int>(Channel.UNLIMITED).also {
+        val received = object : ArrayList<Int>() {}
+        scope.launch {
+            for (request in it) {
+                try {
+                    received.add(request)
+                } catch (<!KOTRAIL_BOUNDARY_UNGUARDED!>e: IOException<!>) {
+                    Log.warn("collect failed", e)
+                }
+            }
+        }
+    }
+}
+
 /* GENERATED_FIR_TAGS: additiveExpression, annotationDeclaration, classDeclaration, forLoop, functionDeclaration,
 integerLiteral, javaFunction, lambdaLiteral, localProperty, objectDeclaration, override, primaryConstructor,
 propertyDeclaration, samConversion, stringLiteral, tryExpression */

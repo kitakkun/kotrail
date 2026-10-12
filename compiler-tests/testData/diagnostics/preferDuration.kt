@@ -1,5 +1,6 @@
 // KOTRAIL_CONFIG: rules.preferDuration=on
 // RENDER_DIAGNOSTICS_FULL_TEXT
+import java.io.InputStream
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration
@@ -100,6 +101,35 @@ class BackoffTest {
     fun `waits between attempts`() {
         backoff(250)
     }
+}
+
+open class Box<T> {
+    fun put(value: T) {}
+}
+
+// Not reported: a member an object expression declares or inherits, with no Duration form beside it.
+fun singleByteStream(): InputStream = object : InputStream() {
+    private val single = ByteArray(1)
+    override fun read(): Int = if (read(single, 0, 1) == -1) -1 else single[0].toInt() and 0xFF
+    override fun read(b: ByteArray, off: Int, len: Int): Int = -1
+}
+
+fun inheritedByObject() {
+    object : Box<Long>() {}.put(5)
+}
+
+// Reported: a local class or an object expression that offers both forms.
+fun localForms() {
+    class LocalTicker {
+        fun every(millis: Long) {}
+        fun every(period: Duration) {}
+    }
+    LocalTicker().every(<!KOTRAIL_PREFER_DURATION!>16<!>)
+    val ticker = object {
+        fun every(millis: Long) {}
+        fun every(period: Duration) {}
+    }
+    ticker.every(<!KOTRAIL_PREFER_DURATION!>16<!>)
 }
 
 /* GENERATED_FIR_TAGS: classDeclaration, classReference, flexibleType, funWithExtensionReceiver, functionDeclaration,

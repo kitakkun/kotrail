@@ -19,6 +19,7 @@ import org.jetbrains.kotlin.fir.FirSession
 import org.jetbrains.kotlin.fir.analysis.checkers.MppCheckerKind
 import org.jetbrains.kotlin.fir.analysis.checkers.context.CheckerContext
 import org.jetbrains.kotlin.fir.analysis.checkers.expression.FirTryExpressionChecker
+import org.jetbrains.kotlin.fir.containingClassLookupTag
 import org.jetbrains.kotlin.fir.declarations.FirAnonymousFunction
 import org.jetbrains.kotlin.fir.declarations.FirAnonymousObject
 import org.jetbrains.kotlin.fir.declarations.FirDeclarationOrigin
@@ -43,7 +44,9 @@ import org.jetbrains.kotlin.fir.references.toResolvedCallableSymbol
 import org.jetbrains.kotlin.fir.resolve.fullyExpandedType
 import org.jetbrains.kotlin.fir.resolve.providers.symbolProvider
 import org.jetbrains.kotlin.fir.resolve.toRegularClassSymbol
+import org.jetbrains.kotlin.fir.resolve.toSymbol
 import org.jetbrains.kotlin.fir.symbols.SymbolInternals
+import org.jetbrains.kotlin.fir.symbols.impl.FirAnonymousObjectSymbol
 import org.jetbrains.kotlin.fir.symbols.impl.FirCallableSymbol
 import org.jetbrains.kotlin.fir.symbols.impl.FirConstructorSymbol
 import org.jetbrains.kotlin.fir.symbols.impl.FirNamedFunctionSymbol
@@ -340,16 +343,20 @@ object UnguardedBoundaryChecker : FirTryExpressionChecker(MppCheckerKind.Common)
 
     /**
      * `FileInputStream` for a constructor, `OutputStream.write` for a member, `Image.makeFromEncoded`
-     * for a member of a companion object, `connect` for a top-level function.
+     * for a member of a companion object, `connect` for a top-level function. A member an object
+     * expression inherits is named after the class that declares it (`ArrayList.add`): the object
+     * has no name. The owner is the container the member's own symbol names, since the symbol
+     * provider fails the compilation when asked for an object expression by its ClassId.
      */
     private fun FirCallableSymbol<*>.displayName(session: FirSession): String {
+        val container = containingClassLookupTag()?.toSymbol(session)
+        if (container is FirAnonymousObjectSymbol) {
+            val declared = unwrapFakeOverrides()
+            return if (declared == this) name.asString() else declared.displayName(session)
+        }
         val id = callableId ?: return name.asString()
         val classId = id.classId
-        val ownerId = if (classId != null && session.symbolProvider.getClassLikeSymbolByClassId(classId)?.isCompanion == true) {
-            classId.outerClassId
-        } else {
-            classId
-        }
+        val ownerId = if (container?.isCompanion == true) classId?.outerClassId else classId
         val owner = ownerId?.shortClassName?.asString()
         return when {
             this is FirConstructorSymbol -> owner ?: name.asString()
