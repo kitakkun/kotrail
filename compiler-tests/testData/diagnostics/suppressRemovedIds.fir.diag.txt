@@ -1,0 +1,19 @@
+/Retired.kt:(408,440): fixed_warning: [Kotrail] 'KOTRAIL_FIRE_AND_FORGET_LAUNCH' was removed and suppresses nothing; delete it. (KOTRAIL_SUPPRESS_REMOVED_ID)
+
+/Retired.kt:(551,583): fixed_warning: [Kotrail] 'KOTRAIL_FIRE_AND_FORGET_LAUNCH' was removed and suppresses nothing; delete it. (KOTRAIL_SUPPRESS_REMOVED_ID)
+
+/Retired.kt:(611,643): fixed_warning: [Kotrail] 'KOTRAIL_FIRE_AND_FORGET_LAUNCH' was removed and suppresses nothing; delete it. (KOTRAIL_SUPPRESS_REMOVED_ID)
+
+/Retired.kt:(814,846): fixed_warning: [Kotrail] 'KOTRAIL_FIRE_AND_FORGET_LAUNCH' was removed and suppresses nothing; delete it. (KOTRAIL_SUPPRESS_REMOVED_ID)
+
+/Retired.kt:(945,977): fixed_warning: [Kotrail] 'KOTRAIL_FIRE_AND_FORGET_LAUNCH' was removed and suppresses nothing; delete it. (KOTRAIL_SUPPRESS_REMOVED_ID)
+
+/Retired.kt:(1138,1178): fixed_warning: [Kotrail] 'KOTRAIL_FIRE_AND_FORGET_LAUNCH_WARNING' was removed and suppresses nothing; delete it. (KOTRAIL_SUPPRESS_REMOVED_ID)
+
+/Retired.kt:(1285,1317): fixed_warning: [Kotrail] 'KOTRAIL_FIRE_AND_FORGET_LAUNCH' was removed and suppresses nothing; delete it. (KOTRAIL_SUPPRESS_REMOVED_ID)
+
+/Retired.kt:(1444,1476): fixed_warning: [Kotrail] 'KOTRAIL_FIRE_AND_FORGET_LAUNCH' was removed and suppresses nothing; delete it. (KOTRAIL_SUPPRESS_REMOVED_ID)
+
+/Retired.kt:(1614,1646): fixed_warning: [Kotrail] 'KOTRAIL_FIRE_AND_FORGET_LAUNCH' was removed and suppresses nothing; delete it. (KOTRAIL_SUPPRESS_REMOVED_ID)
+
+/Retired.kt:(1779,1811): fixed_warning: [Kotrail] 'KOTRAIL_FIRE_AND_FORGET_LAUNCH' was removed and suppresses nothing; delete it. (KOTRAIL_SUPPRESS_REMOVED_ID)

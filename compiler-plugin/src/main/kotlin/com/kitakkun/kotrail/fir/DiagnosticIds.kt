@@ -3,7 +3,8 @@ package com.kitakkun.kotrail.fir
 /**
  * The ids a `@Suppress` names Kotrail diagnostics by: the name of each diagnostic's factory at
  * either severity (its base name, and the base name with the `_WARNING` / `_ERROR` suffix, see
- * [TunableDiagnostic0]), and the old ids of [KotrailDiagnostics.RENAMED].
+ * [TunableDiagnostic0]), the old ids of [KotrailDiagnostics.RENAMED], and the ids of
+ * [KotrailDiagnostics.REMOVED].
  */
 internal object DiagnosticIds {
     private val SEVERITY_SUFFIXES = listOf("_WARNING", "_ERROR")
@@ -12,17 +13,35 @@ internal object DiagnosticIds {
     val current: Set<String> by lazy { KotrailDiagnosticRenderers.MAP.factories.mapTo(HashSet()) { it.name } }
 
     /**
-     * The current id that the old [id] became, or `null` when [id] was not renamed. A severity
-     * suffix carries over when the new diagnostic has a factory of that name, and is dropped
+     * The current id that the old [id] became, or `null` when [id] was not renamed or its
+     * diagnostic was removed since ([isRemoved]). A severity suffix carries over when the new diagnostic has a factory of that name, and is dropped
      * otherwise, leaving the base name, which suppresses at either severity. An id renamed more
      * than once is followed to its newest name.
      */
     fun renamedTo(id: String): String? {
-        val renamed = KotrailDiagnostics.RENAMED
-        val suffix = SEVERITY_SUFFIXES.firstOrNull { id.endsWith(it) && id.removeSuffix(it) in renamed }.orEmpty()
-        val first = renamed[id.removeSuffix(suffix)] ?: return null
-        val newest = generateSequence(first) { renamed[it] }.take(renamed.size).last()
+        val (old, suffix) = withoutSuffix(id)
+        if (old !in KotrailDiagnostics.RENAMED) return null
+        val newest = newestName(old)
+        if (newest in KotrailDiagnostics.REMOVED) return null
         return (newest + suffix).takeIf { it in current } ?: newest
+    }
+
+    /** Whether [id] names a diagnostic that was removed, with or without a severity suffix, by its last id or an earlier one. */
+    fun isRemoved(id: String): Boolean = newestName(withoutSuffix(id).first) in KotrailDiagnostics.REMOVED
+
+    /** [id] without the severity suffix it carries when the rest is an old or a removed id, and that suffix, or an empty one. */
+    private fun withoutSuffix(id: String): Pair<String, String> {
+        val suffix = SEVERITY_SUFFIXES.firstOrNull { suffix ->
+            val stem = id.removeSuffix(suffix)
+            id.endsWith(suffix) && (stem in KotrailDiagnostics.RENAMED || stem in KotrailDiagnostics.REMOVED)
+        }.orEmpty()
+        return id.removeSuffix(suffix) to suffix
+    }
+
+    /** The last name of the diagnostic [id] names, following [KotrailDiagnostics.RENAMED]: [id] itself when it was never renamed. */
+    private fun newestName(id: String): String {
+        val renamed = KotrailDiagnostics.RENAMED
+        return generateSequence(id) { renamed[it] }.take(renamed.size + 1).last()
     }
 
     /**

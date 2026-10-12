@@ -1,9 +1,9 @@
 # Suppress reason
 
-**Diagnostics:** `KOTRAIL_SUPPRESS_WITHOUT_REASON` (error, on the annotation), `KOTRAIL_SUPPRESS_UNKNOWN_ID` (error, on the id), `KOTRAIL_SUPPRESS_RENAMED_ID` (warning, on the id)
-**Key:** `rules.suppressReason` (on by default); `suppressRenamedId` carries the renamed-id warning's severity
+**Diagnostics:** `KOTRAIL_SUPPRESS_WITHOUT_REASON` (error, on the annotation), `KOTRAIL_SUPPRESS_UNKNOWN_ID` (error, on the id), `KOTRAIL_SUPPRESS_RENAMED_ID` and `KOTRAIL_SUPPRESS_REMOVED_ID` (warning, on the id)
+**Key:** `rules.suppressReason` (on by default); `suppressRetiredId` carries the severity of the renamed- and removed-id warnings
 **Settings:** `annotations` (default: `kotlin.Suppress`, `android.annotation.SuppressLint`), `ids` (default: `*`), `exemptIds` (default: `unused`, `UNUSED`, `UNUSED_*`)
-**Fix:** automatic for a renamed id, and for an unknown id with exactly one close match (`kotrailFix` writes the current id)
+**Fix:** automatic for a renamed id and for an unknown id with exactly one close match (`kotrailFix` writes the current id), and for a removed id where deleting it leaves clean code
 
 ## What it rejects
 
@@ -138,21 +138,31 @@ on the id, whatever `annotations`, `ids` and `exemptIds` say:
 @Suppress("KOTRAIL_STATE_WRITTEN_OUTSIDE_OWNER")   // warning: renamed to KOTRAIL_MUTATED_OUTSIDE_OWNER
 fun stop(scene: Scene) { ... }
 
+@Suppress("KOTRAIL_FIRE_AND_FORGET_LAUNCH")        // warning: removed; delete it
+fun start(scope: CoroutineScope) { ... }
+
 @Suppress("KOTRAIL_MUTATED_OUTSIDE_OWNR")          // error: did you mean KOTRAIL_MUTATED_OUTSIDE_OWNER?
 fun resume(scene: Scene) { ... }
 ```
 
 - An id the diagnostic had before it was renamed is `KOTRAIL_SUPPRESS_RENAMED_ID`, a warning: the
   old id still suppresses the diagnostic as if it named the new id, so a rename breaks no build,
-  and `kotrailFix` writes the new id (`kotrailFix --rules suppressRenamedId` after an upgrade
-  rewrites only these). An old id with a severity suffix (`_WARNING`, `_ERROR`) becomes the new
-  id with the same suffix. The renames are listed in `KotrailDiagnostics.RENAMED`.
+  and `kotrailFix` writes the new id. An old id with a severity suffix (`_WARNING`, `_ERROR`)
+  becomes the new id with the same suffix. The renames are listed in `KotrailDiagnostics.RENAMED`.
+- An id of a diagnostic that was removed with its rule is `KOTRAIL_SUPPRESS_REMOVED_ID`, a warning
+  too: it suppresses nothing, but dropping a rule breaks no build. `kotrailFix` deletes the id with
+  the comma next to it, or the whole annotation when the id is its only argument: its line when
+  nothing else is on it, or up to a comment after it, which stays as it was. It leaves the
+  annotation alone when a comment stands between the id and its neighbor, or when code precedes
+  the annotation on its line and a comment follows it. The removed ids are listed in
+  `KotrailDiagnostics.REMOVED`, starting with `KOTRAIL_FIRE_AND_FORGET_LAUNCH`.
+  `kotrailFix --rules suppressRetiredId` after an upgrade applies only the renamed- and
+  removed-id fixes.
 - Any other id is `KOTRAIL_SUPPRESS_UNKNOWN_ID`, at the rule's severity: it suppresses nothing,
   so a misspelling would otherwise leave the finding it was written for reported, or the
   suppression dead, without a word. The message names the current ids close to it, nearest first
   (at most a fifth as many edits as the id has characters after `KOTRAIL_`, and between one and
-  three), and `kotrailFix` writes the id when exactly one is that close. The id of a diagnostic
-  that went away with its rule is unknown as well: delete the suppression.
+  three), and `kotrailFix` writes the id when exactly one is that close.
 - A current id is fine at either severity (`KOTRAIL_PREFER_VAL`, `KOTRAIL_PREFER_VAL_WARNING`) and
   in any case, since the compiler reads suppressed ids in upper case.
 - Ids without the `KOTRAIL_` prefix belong to the compiler and to other tools, and are left
@@ -171,7 +181,8 @@ diagnostic; the comment says why the rule does not apply here.
 reason of a suppression inside a parameter list, as No parameter comments sees it, in
 `compiler-tests/testData/diagnostics/noParameterComments.kt`. Renamed and unknown ids, on a file
 annotation and on a statement, with their fixes, in `suppressReasonIds.kt`; an old id that keeps
-suppressing the renamed diagnostic in `suppressRenamedIds.kt`.
+suppressing the renamed diagnostic in `suppressRenamedIds.kt`; removed ids and the shapes their
+fix leaves clean, or does not touch, in `suppressRemovedIds.kt`.
 
 ## Implementation notes
 
@@ -201,7 +212,9 @@ reported once.
 Both checkers hand the same annotations to `reportNonCurrentIds`, which reads the string literals
 of each `kotlin.Suppress` and looks every `KOTRAIL_` id up in `fir/DiagnosticIds.kt`: the current
 ids are the names of the factories in the renderer map, at either severity; a renamed id is
-followed through `KotrailDiagnostics.RENAMED`; the close ids are found by edit distance. The
-report and the fix are on the string literal. Whether a renamed id still suppresses is decided in
+followed through `KotrailDiagnostics.RENAMED`, and a removed one found in
+`KotrailDiagnostics.REMOVED`; the close ids are found by edit distance. The report is on the
+string literal; the fix of a removed id reads the file's text around it to take a comma or the
+whole annotation along. Whether a renamed id still suppresses is decided in
 `reportKotrail` (`fir/KotrailReporting.kt`), which counts an old id among the suppressed names as
 the current one.

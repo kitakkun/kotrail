@@ -8,13 +8,33 @@ import org.junit.jupiter.api.Test
 
 class DiagnosticIdsTest {
     @Test
-    fun `every renamed id leads to a current id and is no longer one itself`() {
+    fun `every renamed id leads to a current or a removed id and is no longer one itself`() {
         for ((old, new) in KotrailDiagnostics.RENAMED) {
             assertTrue(old.startsWith(KotrailDiagnostics.PREFIX), old)
             assertFalse(old in DiagnosticIds.current, "$old is still a current id")
+            if (DiagnosticIds.isRemoved(old)) continue
             val newest = DiagnosticIds.renamedTo(old)
             assertTrue(newest in DiagnosticIds.current, "$old -> $new leads to $newest, which is no current id")
         }
+    }
+
+    @Test
+    fun `every removed id is neither current nor renamed`() {
+        for (removed in KotrailDiagnostics.REMOVED) {
+            assertTrue(removed.startsWith(KotrailDiagnostics.PREFIX), removed)
+            assertFalse(removed in DiagnosticIds.current, "$removed is still a current id")
+            assertFalse(removed in KotrailDiagnostics.RENAMED, "$removed is renamed, not removed")
+        }
+    }
+
+    @Test
+    fun `a removed id is removed with a severity suffix too, and no other id is`() {
+        assertTrue(DiagnosticIds.isRemoved("KOTRAIL_FIRE_AND_FORGET_LAUNCH"))
+        assertTrue(DiagnosticIds.isRemoved("KOTRAIL_FIRE_AND_FORGET_LAUNCH_WARNING"))
+        assertNull(DiagnosticIds.renamedTo("KOTRAIL_FIRE_AND_FORGET_LAUNCH"))
+        assertFalse(DiagnosticIds.isRemoved("KOTRAIL_MUTATED_OUTSIDE_OWNER"))
+        assertFalse(DiagnosticIds.isRemoved("KOTRAIL_STATE_WRITTEN_OUTSIDE_OWNER"))
+        assertFalse(DiagnosticIds.isRemoved("KOTRAIL_NO_SUCH_CHECK"))
     }
 
     @Test

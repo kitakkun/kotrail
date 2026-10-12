@@ -4,11 +4,13 @@ import com.kitakkun.kotrail.KotrailRule
 import com.kitakkun.kotrail.comments.SuppressedIds
 import com.kitakkun.kotrail.comments.SuppressionReason
 import com.kitakkun.kotrail.fir.DiagnosticIds
+import com.kitakkun.kotrail.fir.FixEdit
 import com.kitakkun.kotrail.fir.KotrailDiagnostics
 import com.kitakkun.kotrail.fir.fix.FixBuilder
 import com.kitakkun.kotrail.fir.kotrailConfig
 import com.kitakkun.kotrail.fir.reportKotrail
 import org.jetbrains.kotlin.KtFakeSourceElementKind
+import org.jetbrains.kotlin.KtSourceElement
 import org.jetbrains.kotlin.descriptors.annotations.AnnotationUseSiteTarget
 import org.jetbrains.kotlin.diagnostics.DiagnosticReporter
 import org.jetbrains.kotlin.fir.FirElement
@@ -78,6 +80,7 @@ import org.jetbrains.kotlin.types.ConstantValueKind
  *
  * ```kotlin
  * @Suppress("KOTRAIL_STATE_WRITTEN_OUTSIDE_OWNER")   // renamed: still suppresses; a warning, fixed to the new id
+ * @Suppress("KOTRAIL_FIRE_AND_FORGET_LAUNCH")        // removed: suppresses nothing; a warning, fixed by deleting it
  * @Suppress("KOTRAIL_MUTATED_OUTSIDE_OWNR")          // unknown: suppresses nothing; did you mean 'KOTRAIL_MUTATED_OUTSIDE_OWNER'?
  * @Suppress("UNCHECKED_CAST")                        // fine: not Kotrail's
  * ```
@@ -98,12 +101,13 @@ object SuppressReasonChecker {
             // on those, only the targeted annotations are their own.
             val onlyTargeted = kind is KtFakeSourceElementKind.PropertyFromParameter || kind is KtFakeSourceElementKind.DefaultAccessor
             if (kind is KtFakeSourceElementKind && !onlyTargeted) return
-            val text = ((declaration as? FirFile)?.source ?: context.containingFileSymbol?.source)?.text ?: return
+            val file = (declaration as? FirFile)?.source ?: context.containingFileSymbol?.source ?: return
+            val text = file.text ?: return
             val own = declaration.annotations.filter { annotation ->
                 val target = annotation.useSiteTarget
                 !onlyTargeted || (target != null && target != AnnotationUseSiteTarget.CONSTRUCTOR_PARAMETER)
             }
-            reportNonCurrentIds(own)
+            reportNonCurrentIds(own, file)
             reportWithoutReason(own, text) { isDocumentedByTag(declaration, text) }
         }
 
@@ -153,7 +157,8 @@ object SuppressReasonChecker {
         override fun check(expression: FirStatement) {
             if (expression.annotations.isEmpty()) return
             if (!context.session.kotrailConfig.isEnabled(KotrailRule.SUPPRESS_REASON)) return
-            val text = context.containingFileSymbol?.source?.text ?: return
+            val file = context.containingFileSymbol?.source ?: return
+            val text = file.text ?: return
             // An augmented assignment desugars into an assignment around its operator call (`count
             // += x`), inside a block when it has a receiver (`holder.total += x`), and each of them
             // carries the annotations written on the statement: the outermost reports them.
@@ -162,7 +167,7 @@ object SuppressReasonChecker {
                 val start = annotation.source?.startOffset
                 enclosing.none { container -> container.annotations.any { it.source?.startOffset == start } }
             }
-            reportNonCurrentIds(own)
+            reportNonCurrentIds(own, file)
             reportWithoutReason(own, text) { false }
         }
     }
@@ -186,12 +191,14 @@ object SuppressReasonChecker {
     /**
      * Reports each `KOTRAIL_` id among the arguments of a `@Suppress` in [annotations] that names
      * no current diagnostic ([DiagnosticIds]): one that was renamed, with a fix that writes the
-     * new id, and one that names nothing, with the current ids close to it, and a fix when exactly
-     * one is. The compiler reads the ids in upper case, and so does this check. Ids without the
-     * prefix belong to the compiler and to other tools.
+     * new id; one that was removed, with a fix that deletes it from [file] where the edit is clean
+     * ([removal]); and one that names nothing, with the current ids close to it, and a fix when
+     * exactly one is. The compiler reads the ids in upper case, and so does this check. Ids
+     * without the prefix belong to the compiler and to other tools.
      */
     context(context: CheckerContext, reporter: DiagnosticReporter)
-    private fun reportNonCurrentIds(annotations: List<FirAnnotation>) {
+    private fun reportNonCurrentIds(annotations: List<FirAnnotation>, file: KtSourceElement) {
+        val builder by lazy(LazyThreadSafetyMode.NONE) { FixBuilder.over(file) }
         for (annotation in annotations) {
             val at = annotation.source ?: continue
             if (at.kind is KtFakeSourceElementKind && at.kind !is KtFakeSourceElementKind.FromUseSiteTarget) continue
@@ -206,12 +213,64 @@ object SuppressReasonChecker {
                     reportKotrail(source, KotrailDiagnostics.SUPPRESS_RENAMED_ID, written, renamed, listOf(FixBuilder.replace(source, "\"$renamed\"")))
                     continue
                 }
+                if (DiagnosticIds.isRemoved(id)) {
+                    reportKotrail(source, KotrailDiagnostics.SUPPRESS_REMOVED_ID, written, listOfNotNull(builder?.removal(source, at)))
+                    continue
+                }
                 val close = DiagnosticIds.closeTo(id)
                 val rest = if (close.isEmpty()) "." else close.joinToString(" or ", prefix = "; did you mean ", postfix = "?") { "'$it'" }
                 val fix = close.singleOrNull()?.let { listOf(FixBuilder.replace(source, "\"$it\"")) }.orEmpty()
                 reportKotrail(source, KotrailDiagnostics.SUPPRESS_UNKNOWN_ID, written, rest, fix)
             }
         }
+    }
+
+    /**
+     * The edit that takes the id [literal] out of [annotation], or `null` when it would not leave
+     * clean code: the string with the comma after it and the blanks up to the next argument, else
+     * with the comma before it; the whole annotation when the string is all there is between its
+     * parentheses ([annotationRemoval]). Only blanks may stand between the string and that comma
+     * or parenthesis, so an argument list with a comment there gets no fix.
+     */
+    private fun FixBuilder.removal(literal: KtSourceElement, annotation: KtSourceElement): FixEdit? {
+        val before = previousSignificantEnd(literal.startOffset)
+        val after = nextSignificantStart(literal.endOffset)
+        val next = if (charAt(after) == ',') nextSignificantStart(after + 1) else after
+        val lastArgument = charAt(next) == ')'
+        return when {
+            charAt(after) == ',' && !lastArgument -> replaceRange(literal.startOffset, next, "")
+            charAt(before - 1) == ',' -> replaceRange(before - 1, literal.endOffset, "")
+            charAt(before - 1) == '(' && lastArgument && next == annotation.endOffset - 1 -> annotationRemoval(annotation)
+            else -> null
+        }
+    }
+
+    /**
+     * The edit that deletes [annotation]: with its line when it stands alone on it; with the blanks
+     * after it when a comment or code follows on its line, so a comment takes its place; with the
+     * blanks before it when code precedes it and nothing follows. `null` when code precedes it and
+     * a comment follows, which would end up describing that code.
+     */
+    private fun FixBuilder.annotationRemoval(annotation: KtSourceElement): FixEdit? {
+        val lineStart = indentStart(annotation.startOffset)
+        val opensLine = charAt(lineStart - 1).let { it == null || it == '\n' }
+        var end = annotation.endOffset
+        while (charAt(end) == ' ' || charAt(end) == '\t') end++
+        val endsLine = charAt(end).let { it == null || it == '\n' }
+        val comment = charAt(end) == '/' && (charAt(end + 1) == '/' || charAt(end + 1) == '*')
+        return when {
+            opensLine && endsLine -> replaceRange(lineStart, if (charAt(end) == '\n') end + 1 else end, "")
+            endsLine -> replaceRange(lineStart, annotation.endOffset, "")
+            opensLine || !comment -> replaceRange(annotation.startOffset, end, "")
+            else -> null
+        }
+    }
+
+    /** The file offset of the first character at or after [offset] that is not whitespace. */
+    private fun FixBuilder.nextSignificantStart(offset: Int): Int {
+        var index = offset
+        while (charAt(index)?.isWhitespace() == true) index++
+        return index
     }
 
     /**

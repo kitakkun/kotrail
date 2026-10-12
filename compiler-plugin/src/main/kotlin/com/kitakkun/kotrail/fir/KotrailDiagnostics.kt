@@ -209,11 +209,14 @@ object KotrailDiagnostics : KtDiagnosticsContainer() {
     val SUPPRESS_WITHOUT_REASON = tunable1<KtElement, String>("SUPPRESS_WITHOUT_REASON", KotrailRule.SUPPRESS_REASON, WHOLE)
 
     /** Arguments: the id as written, the id it was renamed to ([RENAMED]); reported on the id in a `@Suppress`. */
-    val SUPPRESS_RENAMED_ID = tunable2<KtElement, String, String>("SUPPRESS_RENAMED_ID", KotrailRule.SUPPRESS_RENAMED_ID, WHOLE)
+    val SUPPRESS_RENAMED_ID = tunable2<KtElement, String, String>("SUPPRESS_RENAMED_ID", KotrailRule.SUPPRESS_RETIRED_ID, WHOLE)
+
+    /** Argument: the id as written; reported on an id in a `@Suppress` that names a diagnostic Kotrail no longer has ([REMOVED]). */
+    val SUPPRESS_REMOVED_ID = tunable1<KtElement, String>("SUPPRESS_REMOVED_ID", KotrailRule.SUPPRESS_RETIRED_ID, WHOLE)
 
     /**
      * Arguments: the id as written, the rest of the sentence (`.`, or `; did you mean 'KOTRAIL_PREFER_VAL'?`); reported on an
-     * id in a `@Suppress` that starts with `KOTRAIL_` and names no diagnostic, current or renamed.
+     * id in a `@Suppress` that starts with `KOTRAIL_` and names no diagnostic, current, renamed or removed.
      */
     val SUPPRESS_UNKNOWN_ID = tunable2<KtElement, String, String>("SUPPRESS_UNKNOWN_ID", KotrailRule.SUPPRESS_REASON, WHOLE)
 
@@ -490,6 +493,19 @@ object KotrailDiagnostics : KtDiagnosticsContainer() {
     val RENAMED: Map<String, String> = mapOf(
         "KOTRAIL_IMPLICIT_RECEIVER_FROM_OUTER_SCOPE" to "KOTRAIL_IMPLICIT_RECEIVER_AMBIGUOUS",
         "KOTRAIL_STATE_WRITTEN_OUTSIDE_OWNER" to "KOTRAIL_MUTATED_OUTSIDE_OWNER",
+    )
+
+    /**
+     * Every diagnostic id that was removed with nothing in its place. A `@Suppress` that names
+     * one suppresses nothing, and the suppressReason rule reports it as a warning, with a fix
+     * that deletes it ([SUPPRESS_REMOVED_ID]), instead of as an unknown id, so that dropping a
+     * rule never turns its suppressions into a failed build.
+     *
+     * Removing a diagnostic adds its id here, prefix included. The old ids of a removed
+     * diagnostic that was renamed before stay in [RENAMED] and reach this list through it.
+     */
+    val REMOVED: Set<String> = setOf(
+        "KOTRAIL_FIRE_AND_FORGET_LAUNCH",
     )
 
     private inline fun <reified P : KtElement> tunable0(
@@ -881,6 +897,10 @@ object KotrailDiagnosticRenderers : BaseDiagnosticRendererFactory() {
         map.put2(
             KotrailDiagnostics.SUPPRESS_RENAMED_ID,
             "[Kotrail] ''{0}'' was renamed to ''{1}''; write the new id.",
+        )
+        map.put1(
+            KotrailDiagnostics.SUPPRESS_REMOVED_ID,
+            "[Kotrail] ''{0}'' was removed and suppresses nothing; delete it.",
         )
         map.put2(
             KotrailDiagnostics.SUPPRESS_UNKNOWN_ID,
