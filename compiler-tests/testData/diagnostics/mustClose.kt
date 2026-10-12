@@ -3,8 +3,10 @@ import java.io.BufferedReader
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.InputStreamReader
+import java.io.RandomAccessFile
 import java.io.Reader
 import java.io.StringReader
 import java.net.HttpURLConnection
@@ -287,6 +289,21 @@ class Holder(private val stream: InputStream) {
     // Not reported: a wrapper over a member property; the class owns the stream.
     fun first(): String = this.stream.bufferedReader().readLine()
     fun second(): Int = stream.buffered().read()
+}
+
+fun channels(path: String, file: File): Long {
+    // Not reported: closing a file's channel closes the file it was taken from.
+    val size = RandomAccessFile(file, "rw").channel.use { it.size() }
+    val position = FileInputStream(path).channel.use { it.position() }
+    FileOutputStream(path).getChannel().use { it.force(true) }
+    val opened = RandomAccessFile(file, "r")
+    opened.channel.use { it.size() }
+    val channel = FileInputStream(path).channel
+    channel.close()
+
+    // Reported: nothing closes the channel, so nothing closes the file.
+    val leaked = <!KOTRAIL_RESOURCE_NOT_CLOSED!>RandomAccessFile(file, "r")<!>.channel
+    return size + position + leaked.size()
 }
 
 /* GENERATED_FIR_TAGS: additiveExpression, assignment, classDeclaration, elvisExpression, flexibleType,

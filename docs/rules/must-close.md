@@ -33,9 +33,10 @@ because nothing in the code it is looking at says the object is a resource.
   `AutoCloseable` (`java.io.Closeable` included), or a call to one of `factories`.
 - Nothing settles it: it is not the receiver of `use { }` or of a consuming helper that closes
   (`useLines`, `forEachLine`, `readLines`; `readText` is not one), directly, through `apply` /
-  `also` / `let` / `run`, through a `?.` chain, or through a wrapper whose closing closes it
-  (`sink.buffer().use { }`, `stream.bufferedReader().readLines()`); it is not a local that the
-  body later closes with `close()` or `use`; and it does not leave the function.
+  `also` / `let` / `run`, through a `?.` chain, through a wrapper whose closing closes it
+  (`sink.buffer().use { }`, `stream.bufferedReader().readLines()`), or through a channel that
+  closes it (below); it is not a local that the body later closes with `close()` or `use`; and
+  it does not leave the function.
 
 ## When it stays quiet
 
@@ -79,6 +80,12 @@ because nothing in the code it is looking at says the object is a resource.
     mustClose:
       streamOwners: [java.net.Socket, java.lang.Process, com.acme.net.Channel]
   ```
+- The resource is a `RandomAccessFile`, a `FileInputStream` or a `FileOutputStream` whose
+  channel is settled: `RandomAccessFile(file, "rw").channel.use { }`,
+  `stream.getChannel().close()`, a channel held by a local, returned or handed on. The
+  `FileChannel` these hand out keeps the file as its parent and closes it from its own `close()`
+  (OpenJDK, `sun.nio.ch.FileChannelImpl.implCloseChannel`), so the channel carries the file's
+  obligation, and a channel nothing closes leaves the file reported.
 - The type is on `ignoredTypes`: an in-memory buffer holds nothing a close would free, and a
   project's `AutoCloseable` registration handles (an uninstall token) go there too:
 
@@ -146,9 +153,11 @@ off the heap, in a loop, following the helpers a loop calls; this rule covers an
 
 `fir/checkers/MustCloseChecker.kt`, a function checker: one walk of the body collects the
 creations, what the elements above each one do with it (`use`, return, assignment, argument),
-the locals initialized from a creation (through scope functions, safe calls, `?:` and the
-result of a `use` / `let` / `run` lambda), the `close()` / `use` calls on those locals and the
-bound callable references whose receiver is one of them. An assignment whose target resolves
+the locals initialized from a creation (through scope functions, safe calls, `?:`, the result
+of a `use` / `let` / `run` lambda and the `channel` of a `RandomAccessFile`, `FileInputStream` or
+`FileOutputStream`, read as a property or through `getChannel()`, which stands for its file),
+the `close()` / `use` calls on those locals and the bound callable references whose receiver is
+one of them. An assignment whose target resolves
 to a non-local property symbol (a Java synthetic property, whose setter is the Java method,
 included) settles the local its right side reads. A creation with a closeable argument
 that is not itself a creation (directly or through a local holding one), or that is a creation

@@ -70,6 +70,11 @@ import org.jetbrains.kotlin.types.AbstractTypeChecker
  * or the receiver of a bound callable reference (`thread(block = reader::close)`), where whoever
  * receives it is the owner. Everything else is a leak on every path, reported at the creation.
  *
+ * The channel of a `RandomAccessFile`, a `FileInputStream` or a `FileOutputStream`
+ * (`file.channel`, `stream.getChannel()`) closes the file it was taken from when it is closed, so
+ * the channel stands for the file: `RandomAccessFile(file, "rw").channel.use { }` settles the file,
+ * and so does closing, returning or handing on the channel, directly or through a local.
+ *
  * A creation that takes, as an argument, a resource this function did not create (a parameter,
  * `this`, a property, a call that is not a creation) is a wrapper over a borrowed stream: borrowed
  * because the function received the stream rather than created it, so it belongs to whoever lent
@@ -112,6 +117,17 @@ object MustCloseChecker : NamedFunctionChecker(MppCheckerKind.Common) {
         "kotlin.io.printWriter", "okio.buffer",
     )
     private val RESULT_OF_LAMBDA = USE + setOf("kotlin.let", "kotlin.run", "kotlin.with")
+
+    /**
+     * The classes whose channel closes them: the `FileChannel` that `getChannel()` hands out keeps the
+     * file as its parent and closes it from its own `close()`.
+     */
+    private val CHANNEL_PARENTS = listOf(
+        ClassId(FqName("java.io"), org.jetbrains.kotlin.name.Name.identifier("RandomAccessFile")),
+        ClassId(FqName("java.io"), org.jetbrains.kotlin.name.Name.identifier("FileInputStream")),
+        ClassId(FqName("java.io"), org.jetbrains.kotlin.name.Name.identifier("FileOutputStream")),
+    )
+    private val CHANNEL = setOf("channel", "getChannel")
 
     private val PROCESS = ClassId(FqName("java.lang"), org.jetbrains.kotlin.name.Name.identifier("Process"))
     private val HTTP_URL_CONNECTION = ClassId(FqName("java.net"), org.jetbrains.kotlin.name.Name.identifier("HttpURLConnection"))
@@ -224,8 +240,8 @@ object MustCloseChecker : NamedFunctionChecker(MppCheckerKind.Common) {
             if (functionCall.settlesReceiver()) {
                 functionCall.explicitReceiver?.localSymbol()?.let { settledLocals += it }
             }
-            // `sink.buffer().use { }`: the wrapper's closing closes the local it wraps.
-            if (functionCall.fqName() in WRAPPERS && isSettledAbove(functionCall)) {
+            // `sink.buffer().use { }`, `file.getChannel().use { }`: the wrapper's closing closes the local it wraps.
+            if ((functionCall.fqName() in WRAPPERS || functionCall.isChannel()) && isSettledAbove(functionCall)) {
                 functionCall.explicitReceiver?.localSymbol()?.let { settledLocals += it }
             }
             // A resource handed to another call is that call's to close.
@@ -235,6 +251,14 @@ object MustCloseChecker : NamedFunctionChecker(MppCheckerKind.Common) {
                 (unwrapScopeChain(expression) as? FirFunctionCall)?.let { settled += it }
             }
             visitElement(functionCall)
+        }
+
+        /** `file.channel.use { }`: the channel's closing closes the local it was taken from. */
+        override fun visitPropertyAccessExpression(propertyAccessExpression: FirPropertyAccessExpression) {
+            if (propertyAccessExpression.isChannel() && isSettledAbove(propertyAccessExpression)) {
+                propertyAccessExpression.explicitReceiver?.localSymbol()?.let { settledLocals += it }
+            }
+            visitElement(propertyAccessExpression)
         }
 
         /**
@@ -385,6 +409,14 @@ object MustCloseChecker : NamedFunctionChecker(MppCheckerKind.Common) {
 
         private fun ConeKotlinType.isCloseable(): Boolean = CLOSEABLE.any { isSubtypeOf(it) }
 
+        /** `file.channel`, `stream.getChannel()` on one of [CHANNEL_PARENTS]: a channel that closes its receiver when it is closed. */
+        private fun FirQualifiedAccessExpression.isChannel(): Boolean {
+            if (calleeReference.toResolvedCallableSymbol()?.name?.asString() !in CHANNEL) return false
+            if (this is FirFunctionCall && argumentList.arguments.isNotEmpty()) return false
+            val receiver = explicitReceiver ?: return false
+            return CHANNEL_PARENTS.any { receiver.resolvedType.isSubtypeOf(it) }
+        }
+
         /** `also { installation = it }` / `apply { field = this }`: the lambda stores the receiver in a property. */
         private fun FirFunctionCall.assignsToProperty(): Boolean {
             var found = false
@@ -403,13 +435,15 @@ object MustCloseChecker : NamedFunctionChecker(MppCheckerKind.Common) {
 
         /**
          * Whether the creation is settled by what is above it: the receiver of `use { }` (through scope
-         * functions and safe calls), returned, assigned to a property, or an argument of a call.
+         * functions, safe calls, wrappers and channels), returned, assigned to a property, or an argument of a call.
          */
-        private fun isSettledAbove(creation: FirFunctionCall): Boolean {
+        private fun isSettledAbove(creation: FirExpression): Boolean {
             var current: FirElement = creation
             for (parent in ancestors.asReversed()) {
                 if (parent === current) continue
                 when {
+                    parent is FirQualifiedAccessExpression && parent.explicitReceiver?.unwrapped() === current && parent.isChannel() ->
+                        current = parent
                     parent is FirReturnExpression && parent.result.unwrapped() === current -> return true
                     parent is FirVariableAssignment && parent.rValue.unwrapped() === current ->
                         return (parent.lValue as? FirPropertyAccessExpression)?.calleeReference?.toResolvedCallableSymbol()?.let { it is FirPropertySymbol && !it.isLocal } == true
@@ -437,9 +471,17 @@ object MustCloseChecker : NamedFunctionChecker(MppCheckerKind.Common) {
             return false
         }
 
+        /**
+         * The value [expression] stands for as a resource: through scope functions, the lambda result of `use`,
+         * `with` and the like, `?:`, and a file's channel, which closes the file when it is closed.
+         */
         private fun unwrapScopeChain(expression: FirExpression): FirExpression {
             var current = expression.unwrapped()
             while (true) {
+                if (current is FirQualifiedAccessExpression && current.isChannel()) {
+                    current = current.explicitReceiver?.unwrapped() ?: return current
+                    continue
+                }
                 current = when (current) {
                     is FirFunctionCall -> when (current.fqName()) {
                         in SCOPE_FUNCTIONS -> current.explicitReceiver?.unwrapped() ?: return current
