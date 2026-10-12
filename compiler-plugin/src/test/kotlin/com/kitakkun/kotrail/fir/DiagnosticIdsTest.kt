@@ -43,4 +43,24 @@ class DiagnosticIdsTest {
         assertNull(DiagnosticIds.renamedTo("KOTRAIL_NO_SUCH_CHECK"))
         assertNull(DiagnosticIds.renamedTo("UNCHECKED_CAST"))
     }
+
+    @Test
+    fun `a misspelled id is close to the id it meant`() {
+        assertEquals(listOf("KOTRAIL_MUTATED_OUTSIDE_OWNER"), DiagnosticIds.closeTo("KOTRAIL_MUTATED_OUTSIDE_OWNR"))
+        assertEquals(listOf("KOTRAIL_FILE_TOO_LONG"), DiagnosticIds.closeTo("KOTRAIL_FILE_TOO_LOGN"))
+        assertEquals(listOf("KOTRAIL_NOT_NULL_ASSERTION"), DiagnosticIds.closeTo("KOTRAIL_NO_NOT_NULL_ASSERTION"))
+        assertEquals(listOf("KOTRAIL_PREFER_VAL_WARNING"), DiagnosticIds.closeTo("KOTRAIL_PREFER_VAL_WARNIGN"))
+    }
+
+    @Test
+    fun `an id halfway between two is close to both, and one far from every id to none`() {
+        assertEquals(listOf("KOTRAIL_FILE_TOO_FLAT", "KOTRAIL_FILE_TOO_LONG"), DiagnosticIds.closeTo("KOTRAIL_FILE_TOO_LOT"))
+        assertEquals(emptyList<String>(), DiagnosticIds.closeTo("KOTRAIL_NO_SUCH_CHECK"))
+    }
+
+    @Test
+    fun `a short id allows fewer edits`() {
+        assertEquals(listOf("KOTRAIL_PREFER_VAL"), DiagnosticIds.closeTo("KOTRAIL_PREFER_VA"))
+        assertEquals(emptyList<String>(), DiagnosticIds.closeTo("KOTRAIL_PREFER_V"))
+    }
 }

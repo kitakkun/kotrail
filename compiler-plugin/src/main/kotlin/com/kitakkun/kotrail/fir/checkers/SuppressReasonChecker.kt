@@ -3,7 +3,9 @@ package com.kitakkun.kotrail.fir.checkers
 import com.kitakkun.kotrail.KotrailRule
 import com.kitakkun.kotrail.comments.SuppressedIds
 import com.kitakkun.kotrail.comments.SuppressionReason
+import com.kitakkun.kotrail.fir.DiagnosticIds
 import com.kitakkun.kotrail.fir.KotrailDiagnostics
+import com.kitakkun.kotrail.fir.fix.FixBuilder
 import com.kitakkun.kotrail.fir.kotrailConfig
 import com.kitakkun.kotrail.fir.reportKotrail
 import org.jetbrains.kotlin.KtFakeSourceElementKind
@@ -30,6 +32,7 @@ import org.jetbrains.kotlin.fir.symbols.impl.FirConstructorSymbol
 import org.jetbrains.kotlin.fir.visitors.FirVisitorVoid
 import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.FqName
+import org.jetbrains.kotlin.name.StandardClassIds
 import org.jetbrains.kotlin.text
 import org.jetbrains.kotlin.types.ConstantValueKind
 
@@ -69,6 +72,15 @@ import org.jetbrains.kotlin.types.ConstantValueKind
  * constructor, where `@property <name>` documents a property as well. A comment inside the
  * parameter list that this rule takes as the reason is not reported by [ParameterCommentChecker]
  * ([reasonLines]).
+ *
+ * A `@Suppress` id that starts with `KOTRAIL_` and names no current diagnostic is reported as
+ * well ([reportNonCurrentIds]), wherever the annotation is and whatever the settings above say:
+ *
+ * ```kotlin
+ * @Suppress("KOTRAIL_STATE_WRITTEN_OUTSIDE_OWNER")   // renamed: still suppresses; a warning, fixed to the new id
+ * @Suppress("KOTRAIL_MUTATED_OUTSIDE_OWNR")          // unknown: suppresses nothing; did you mean 'KOTRAIL_MUTATED_OUTSIDE_OWNER'?
+ * @Suppress("UNCHECKED_CAST")                        // fine: not Kotrail's
+ * ```
  */
 object SuppressReasonChecker {
     private val STRING_LITERAL = Regex("\"([^\"\\\\]*)\"")
@@ -91,6 +103,7 @@ object SuppressReasonChecker {
                 val target = annotation.useSiteTarget
                 !onlyTargeted || (target != null && target != AnnotationUseSiteTarget.CONSTRUCTOR_PARAMETER)
             }
+            reportNonCurrentIds(own)
             reportWithoutReason(own, text) { isDocumentedByTag(declaration, text) }
         }
 
@@ -149,6 +162,7 @@ object SuppressReasonChecker {
                 val start = annotation.source?.startOffset
                 enclosing.none { container -> container.annotations.any { it.source?.startOffset == start } }
             }
+            reportNonCurrentIds(own)
             reportWithoutReason(own, text) { false }
         }
     }
@@ -166,6 +180,37 @@ object SuppressReasonChecker {
         return annotations.mapNotNull { annotation ->
             val at = annotation.source?.takeIf { checked.matches(annotation, context.session) } ?: return@mapNotNull null
             SuppressionReason.reasonLines(text, at.startOffset, at.endOffset, checked::lineCarriesOne)
+        }
+    }
+
+    /**
+     * Reports each `KOTRAIL_` id among the arguments of a `@Suppress` in [annotations] that names
+     * no current diagnostic ([DiagnosticIds]): one that was renamed, with a fix that writes the
+     * new id, and one that names nothing, with the current ids close to it, and a fix when exactly
+     * one is. The compiler reads the ids in upper case, and so does this check. Ids without the
+     * prefix belong to the compiler and to other tools.
+     */
+    context(context: CheckerContext, reporter: DiagnosticReporter)
+    private fun reportNonCurrentIds(annotations: List<FirAnnotation>) {
+        for (annotation in annotations) {
+            val at = annotation.source ?: continue
+            if (at.kind is KtFakeSourceElementKind && at.kind !is KtFakeSourceElementKind.FromUseSiteTarget) continue
+            if (annotation.toAnnotationClassIdSafe(context.session) != StandardClassIds.Annotations.Suppress) continue
+            for (literal in stringLiterals(annotation)) {
+                val written = literal.value as? String ?: continue
+                val id = written.uppercase()
+                if (!id.startsWith(KotrailDiagnostics.PREFIX) || id in DiagnosticIds.current) continue
+                val source = literal.source ?: continue
+                val renamed = DiagnosticIds.renamedTo(id)
+                if (renamed != null) {
+                    reportKotrail(source, KotrailDiagnostics.SUPPRESS_RENAMED_ID, written, renamed, listOf(FixBuilder.replace(source, "\"$renamed\"")))
+                    continue
+                }
+                val close = DiagnosticIds.closeTo(id)
+                val rest = if (close.isEmpty()) "." else close.joinToString(" or ", prefix = "; did you mean ", postfix = "?") { "'$it'" }
+                val fix = close.singleOrNull()?.let { listOf(FixBuilder.replace(source, "\"$it\"")) }.orEmpty()
+                reportKotrail(source, KotrailDiagnostics.SUPPRESS_UNKNOWN_ID, written, rest, fix)
+            }
         }
     }
 
@@ -215,17 +260,20 @@ object SuppressReasonChecker {
         private fun FirAnnotation.shortName(): String? =
             annotationTypeRef.source?.text?.toString()?.substringAfterLast('.')?.substringBefore('<')?.trim()
 
-        private fun stringArguments(annotation: FirAnnotation): List<String> {
-            val found = mutableListOf<String>()
-            val collector = object : FirVisitorVoid() {
-                override fun visitElement(element: FirElement) {
-                    if (element is FirLiteralExpression && element.kind == ConstantValueKind.String) found += element.value.toString()
-                    element.acceptChildren(this)
-                }
+        private fun stringArguments(annotation: FirAnnotation): List<String> = stringLiterals(annotation).map { it.value.toString() }
+    }
+
+    /** The string literals among the arguments of [annotation], a vararg's and an array's elements included. */
+    private fun stringLiterals(annotation: FirAnnotation): List<FirLiteralExpression> {
+        val found = mutableListOf<FirLiteralExpression>()
+        val collector = object : FirVisitorVoid() {
+            override fun visitElement(element: FirElement) {
+                if (element is FirLiteralExpression && element.kind == ConstantValueKind.String) found += element
+                element.acceptChildren(this)
             }
-            for (argument in annotation.argumentMapping.mapping.values) argument.accept(collector)
-            if (found.isEmpty() && annotation is FirAnnotationCall) for (argument in annotation.argumentList.arguments) argument.accept(collector)
-            return found
         }
+        for (argument in annotation.argumentMapping.mapping.values) argument.accept(collector)
+        if (found.isEmpty() && annotation is FirAnnotationCall) for (argument in annotation.argumentList.arguments) argument.accept(collector)
+        return found
     }
 }

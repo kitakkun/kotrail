@@ -72,6 +72,8 @@ enum class KotrailRule(
     DELAY_FOR_COMPLETION("delayForCompletion", Severity.ERROR),
     NO_ASYNC_WORK_IN_INITIALIZER("noAsyncWorkInInitializer", Severity.ERROR),
     SUPPRESS_REASON("suppressReason", Severity.ERROR),
+    /** The renamed-id finding of the same rule, a warning: the old id still suppresses, so nothing is broken until it is rewritten. */
+    SUPPRESS_RENAMED_ID("suppressRenamedId", Severity.WARNING, hasSwitch = false),
     /** Off by default: in an existing codebase it asks for renames at scale, and which suffixes a team writes is a naming convention it adopts on purpose. */
     NAME_SAYS_TYPE("nameSaysType", Severity.ERROR, defaultEnabled = false),
     NO_SWAP_THROUGH_ALSO("noSwapThroughAlso", Severity.ERROR),

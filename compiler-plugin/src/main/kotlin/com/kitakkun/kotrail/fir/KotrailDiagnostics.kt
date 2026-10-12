@@ -208,6 +208,15 @@ object KotrailDiagnostics : KtDiagnosticsContainer() {
     /** Argument: the annotation as written (`@Suppress("KOTRAIL_CATCH_TOO_BROAD")`); reported on a suppression annotation with no comment on its line, above it, or above its group. */
     val SUPPRESS_WITHOUT_REASON = tunable1<KtElement, String>("SUPPRESS_WITHOUT_REASON", KotrailRule.SUPPRESS_REASON, WHOLE)
 
+    /** Arguments: the id as written, the id it was renamed to ([RENAMED]); reported on the id in a `@Suppress`. */
+    val SUPPRESS_RENAMED_ID = tunable2<KtElement, String, String>("SUPPRESS_RENAMED_ID", KotrailRule.SUPPRESS_RENAMED_ID, WHOLE)
+
+    /**
+     * Arguments: the id as written, the rest of the sentence (`.`, or `; did you mean 'KOTRAIL_PREFER_VAL'?`); reported on an
+     * id in a `@Suppress` that starts with `KOTRAIL_` and names no diagnostic, current or renamed.
+     */
+    val SUPPRESS_UNKNOWN_ID = tunable2<KtElement, String, String>("SUPPRESS_UNKNOWN_ID", KotrailRule.SUPPRESS_REASON, WHOLE)
+
     /**
      * Arguments: the function with what it does with the value (`also returns`, `let hands its block`), the variable, the
      * rest of the sentence from its punctuation on (`: the old value comes out ...`, or `; the block never uses it, ...`
@@ -472,7 +481,8 @@ object KotrailDiagnostics : KtDiagnosticsContainer() {
      * Every diagnostic id that was renamed, mapped to the id that replaced it. A `@Suppress` that
      * names an old id keeps suppressing the diagnostic, as if it named the new id, a severity
      * suffix included ([com.kitakkun.kotrail.fir.reportKotrail]), so a rename never turns a
-     * suppressed finding into a failed build.
+     * suppressed finding into a failed build; the suppressReason rule reports the old id as a
+     * warning, with a fix that writes the new one ([SUPPRESS_RENAMED_ID]).
      *
      * Renaming a diagnostic adds its old id here, prefix included. A diagnostic renamed again adds
      * its previous id as well; the earlier entries reach the newest id through it.
@@ -867,6 +877,14 @@ object KotrailDiagnosticRenderers : BaseDiagnosticRendererFactory() {
         map.put1(
             KotrailDiagnostics.SUPPRESS_WITHOUT_REASON,
             "[Kotrail] ''{0}'' silences a check without saying why: put the reason in a comment on this line or the line above.",
+        )
+        map.put2(
+            KotrailDiagnostics.SUPPRESS_RENAMED_ID,
+            "[Kotrail] ''{0}'' was renamed to ''{1}''; write the new id.",
+        )
+        map.put2(
+            KotrailDiagnostics.SUPPRESS_UNKNOWN_ID,
+            "[Kotrail] ''{0}'' is no Kotrail diagnostic and suppresses nothing{1}",
         )
         map.put3(
             KotrailDiagnostics.STRING_NAME_HIDES_KIND,

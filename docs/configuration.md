@@ -463,7 +463,8 @@ fun LegacyScreen() { ... }
 
 A diagnostic that is renamed keeps answering to its old name: a suppression written before the
 rename goes on suppressing it, so upgrading Kotrail does not turn a suppressed finding into a
-failed build.
+failed build. [Suppress reason](rules/suppress-reason.md) reports the old name as a warning, with
+a fix that writes the new one, and a `KOTRAIL_` name that matches no diagnostic as an error.
 
 ## In the compiler tests
 

@@ -1,0 +1,21 @@
+/Controls.kt:(105,149): fixed_warning: [Kotrail] 'KOTRAIL_IMPLICIT_RECEIVER_FROM_OUTER_SCOPE' was renamed to 'KOTRAIL_IMPLICIT_RECEIVER_AMBIGUOUS'; write the new id. (KOTRAIL_SUPPRESS_RENAMED_ID)
+
+/Controls.kt:(151,174): error: [Kotrail] 'KOTRAIL_FILE_TOO_LOGN' is no Kotrail diagnostic and suppresses nothing; did you mean 'KOTRAIL_FILE_TOO_LONG'? (KOTRAIL_SUPPRESS_UNKNOWN_ID)
+
+/Controls.kt:(379,416): fixed_warning: [Kotrail] 'KOTRAIL_STATE_WRITTEN_OUTSIDE_OWNER' was renamed to 'KOTRAIL_MUTATED_OUTSIDE_OWNER'; write the new id. (KOTRAIL_SUPPRESS_RENAMED_ID)
+
+/Controls.kt:(669,714): fixed_warning: [Kotrail] 'KOTRAIL_STATE_WRITTEN_OUTSIDE_OWNER_WARNING' was renamed to 'KOTRAIL_MUTATED_OUTSIDE_OWNER_WARNING'; write the new id. (KOTRAIL_SUPPRESS_RENAMED_ID)
+
+/Controls.kt:(785,814): error: [Kotrail] 'scene.capturing' is mutated here, outside 'Scene', which owns it: give 'Scene' a method that makes this change, so every transition is in one place. (KOTRAIL_MUTATED_OUTSIDE_OWNER)
+
+/Controls.kt:(936,966): error: [Kotrail] 'KOTRAIL_MUTATED_OUTSIDE_OWNR' is no Kotrail diagnostic and suppresses nothing; did you mean 'KOTRAIL_MUTATED_OUTSIDE_OWNER'? (KOTRAIL_SUPPRESS_UNKNOWN_ID)
+
+/Controls.kt:(1035,1063): error: [Kotrail] 'scene.capturing' is mutated here, outside 'Scene', which owns it: give 'Scene' a method that makes this change, so every transition is in one place. (KOTRAIL_MUTATED_OUTSIDE_OWNER)
+
+/Controls.kt:(1140,1162): error: [Kotrail] 'KOTRAIL_FILE_TOO_LOT' is no Kotrail diagnostic and suppresses nothing; did you mean 'KOTRAIL_FILE_TOO_FLAT' or 'KOTRAIL_FILE_TOO_LONG'? (KOTRAIL_SUPPRESS_UNKNOWN_ID)
+
+/Controls.kt:(1280,1303): error: [Kotrail] 'KOTRAIL_NO_SUCH_CHECK' is no Kotrail diagnostic and suppresses nothing. (KOTRAIL_SUPPRESS_UNKNOWN_ID)
+
+/Controls.kt:(1466,1496): error: [Kotrail] 'KOTRAIL_MUTATED_OUTSIDE_OWNR' is no Kotrail diagnostic and suppresses nothing; did you mean 'KOTRAIL_MUTATED_OUTSIDE_OWNER'? (KOTRAIL_SUPPRESS_UNKNOWN_ID)
+
+/Controls.kt:(1539,1568): error: [Kotrail] 'scene.capturing' is mutated here, outside 'Scene', which owns it: give 'Scene' a method that makes this change, so every transition is in one place. (KOTRAIL_MUTATED_OUTSIDE_OWNER)
