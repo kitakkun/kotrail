@@ -2,6 +2,7 @@ package com.kitakkun.kotrail.fir.checkers
 
 import com.kitakkun.kotrail.KotrailNarrativeOrder
 import com.kitakkun.kotrail.KotrailRule
+import com.kitakkun.kotrail.fir.DiagnosticIds
 import com.kitakkun.kotrail.fir.FixEdit
 import com.kitakkun.kotrail.fir.HelperDistance
 import com.kitakkun.kotrail.fir.KotrailDiagnostics
@@ -125,12 +126,13 @@ object NarrativeOrderChecker : FirFileChecker(MppCheckerKind.Common) {
 }
 
 /**
- * Whether a `@Suppress` on one of [declarations] names the diagnostic [baseName], or every error
- * or warning at the severity [rule] is reported at. A file checker runs with the file's context,
- * which holds the file's own suppressions only. The compiler still drops a diagnostic that a
- * `@Suppress` around it names once it reaches that declaration, but only by the factory's name,
- * which carries a `_WARNING` / `_ERROR` suffix at a severity the project moved, and only after
- * the fix is recorded; reading the declarations here settles both.
+ * Whether a `@Suppress` on one of [declarations] names the diagnostic [baseName], or an id that
+ * was renamed to it, or every error or warning at the severity [rule] is reported at. A file
+ * checker runs with the file's context, which holds the file's own suppressions only. The
+ * compiler still drops a diagnostic that a `@Suppress` around it names once it reaches that
+ * declaration, but only by the factory's name, which carries a `_WARNING` / `_ERROR` suffix at a
+ * severity the project moved, and only after the fix is recorded; reading the declarations here
+ * settles both.
  */
 context(context: CheckerContext)
 internal fun isSuppressedOn(declarations: List<FirDeclaration>, baseName: String, rule: KotrailRule): Boolean {
@@ -141,6 +143,6 @@ internal fun isSuppressedOn(declarations: List<FirDeclaration>, baseName: String
     }
     return declarations.any { declaration ->
         val suppressed = AbstractDiagnosticCollector.getDiagnosticsSuppressedForContainer(declaration).orEmpty()
-        baseName in suppressed || all in suppressed
+        DiagnosticIds.suppresses(suppressed, listOf(baseName)) || all in suppressed
     }
 }
