@@ -33,7 +33,9 @@ import org.jetbrains.kotlin.fir.analysis.checkers.context.CheckerContext
  * `@Suppress` with the diagnostic's base name works at either severity: the compiler matches the
  * name of the factory in use, which carries a `_WARNING` / `_ERROR` suffix when the project moved
  * the rule off its default severity, so the base name is checked here against the same set of
- * suppressed names. A suppression written for one severity survives a change of the other.
+ * suppressed names. A suppression written for one severity survives a change of the other. An id
+ * the diagnostic had before it was renamed ([KotrailDiagnostics.RENAMED]) counts as its current
+ * one, which the compiler cannot know.
  */
 context(context: CheckerContext, reporter: DiagnosticReporter)
 internal fun reportKotrail(source: KtSourceElement?, diagnostic: TunableDiagnostic0) =
@@ -128,9 +130,9 @@ private inline fun <F : AbstractKtDiagnosticFactory> report(
     create: (element: KtSourceElement, note: String, severity: Severity, factory: F) -> KtDiagnostic,
 ) {
     val config = context.session.kotrailConfig
-    if (!shouldReport(baseName, rule)) return
-    val element = source ?: return
     val factory = factoryAt(config.severity(rule))
+    if (!shouldReport(listOf(baseName, factory.name), rule)) return
+    val element = source ?: return
     val severity = factory.effectiveSeverity() ?: return
     reporter.report(create(element, config.note(rule), severity, factory), context)
     writeFix(rule, baseName, fix)
@@ -151,8 +153,13 @@ private fun AbstractKtDiagnosticFactory.effectiveSeverity(): Severity? =
     }
 
 context(context: CheckerContext)
-private fun shouldReport(baseName: String, rule: KotrailRule): Boolean =
-    baseName !in context.suppressedDiagnostics && !isGenerated() && !isExcluded(rule)
+private fun shouldReport(names: List<String>, rule: KotrailRule): Boolean =
+    !isSuppressed(names) && !isGenerated() && !isExcluded(rule)
+
+/** Whether a `@Suppress` here names one of [names], or an id that was renamed to one of them. */
+context(context: CheckerContext)
+private fun isSuppressed(names: List<String>): Boolean =
+    context.suppressedDiagnostics.any { it in names || DiagnosticIds.renamedTo(it) in names }
 
 /**
  * Whether the current site is generated code, by the file's path (`generated.paths`) or by an
@@ -185,7 +192,7 @@ private fun writeFix(rule: KotrailRule, diagnostic: String, fix: List<FixEdit>) 
  */
 context(context: CheckerContext)
 internal fun isSuppressedOrExcluded(baseNames: List<String>, rule: KotrailRule): Boolean =
-    baseNames.any { it in context.suppressedDiagnostics } || isGenerated() || isExcluded(rule)
+    isSuppressed(baseNames) || isGenerated() || isExcluded(rule)
 
 /** The site is only described when a predicate is configured for the rule. */
 context(context: CheckerContext)

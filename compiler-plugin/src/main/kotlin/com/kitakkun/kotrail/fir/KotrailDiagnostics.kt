@@ -468,6 +468,20 @@ object KotrailDiagnostics : KtDiagnosticsContainer() {
     /** Arguments: the function, what it lets out and how (`IllegalArgumentException (require)`); reported on an exported function's name. */
     val OBJC_EXPORT_MISSING_THROWS = tunable2<KtNamedFunction, String, String>("OBJC_EXPORT_MISSING_THROWS", KotrailRule.NATIVE_OBJC_THROWS, NAME)
 
+    /**
+     * Every diagnostic id that was renamed, mapped to the id that replaced it. A `@Suppress` that
+     * names an old id keeps suppressing the diagnostic, as if it named the new id, a severity
+     * suffix included ([com.kitakkun.kotrail.fir.reportKotrail]), so a rename never turns a
+     * suppressed finding into a failed build.
+     *
+     * Renaming a diagnostic adds its old id here, prefix included. A diagnostic renamed again adds
+     * its previous id as well; the earlier entries reach the newest id through it.
+     */
+    val RENAMED: Map<String, String> = mapOf(
+        "KOTRAIL_IMPLICIT_RECEIVER_FROM_OUTER_SCOPE" to "KOTRAIL_IMPLICIT_RECEIVER_AMBIGUOUS",
+        "KOTRAIL_STATE_WRITTEN_OUTSIDE_OWNER" to "KOTRAIL_MUTATED_OUTSIDE_OWNER",
+    )
+
     private inline fun <reified P : KtElement> tunable0(
         name: String,
         rule: KotrailRule,

@@ -461,6 +461,10 @@ put in the suppression:
 fun LegacyScreen() { ... }
 ```
 
+A diagnostic that is renamed keeps answering to its old name: a suppression written before the
+rename goes on suppressing it, so upgrading Kotrail does not turn a suppressed finding into a
+failed build.
+
 ## In the compiler tests
 
 Every rule is switched off before a fixture is compiled, and the fixture opts in to the ones it

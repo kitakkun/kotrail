@@ -1,0 +1,46 @@
+package com.kitakkun.kotrail.fir
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+class DiagnosticIdsTest {
+    @Test
+    fun `every renamed id leads to a current id and is no longer one itself`() {
+        for ((old, new) in KotrailDiagnostics.RENAMED) {
+            assertTrue(old.startsWith(KotrailDiagnostics.PREFIX), old)
+            assertFalse(old in DiagnosticIds.current, "$old is still a current id")
+            val newest = DiagnosticIds.renamedTo(old)
+            assertTrue(newest in DiagnosticIds.current, "$old -> $new leads to $newest, which is no current id")
+        }
+    }
+
+    @Test
+    fun `the current ids are every diagnostic's base name and its name at the other severity`() {
+        assertTrue("KOTRAIL_MUTATED_OUTSIDE_OWNER" in DiagnosticIds.current)
+        assertTrue("KOTRAIL_MUTATED_OUTSIDE_OWNER_WARNING" in DiagnosticIds.current)
+        assertFalse("KOTRAIL_MUTATED_OUTSIDE_OWNER_ERROR" in DiagnosticIds.current)
+        assertTrue("KOTRAIL_WINDOW_INSETS_HANDLING_UNVERIFIABLE_ERROR" in DiagnosticIds.current)
+    }
+
+    @Test
+    fun `a renamed id becomes the new one, with its severity suffix`() {
+        assertEquals("KOTRAIL_MUTATED_OUTSIDE_OWNER", DiagnosticIds.renamedTo("KOTRAIL_STATE_WRITTEN_OUTSIDE_OWNER"))
+        assertEquals("KOTRAIL_MUTATED_OUTSIDE_OWNER_WARNING", DiagnosticIds.renamedTo("KOTRAIL_STATE_WRITTEN_OUTSIDE_OWNER_WARNING"))
+        assertEquals("KOTRAIL_IMPLICIT_RECEIVER_AMBIGUOUS", DiagnosticIds.renamedTo("KOTRAIL_IMPLICIT_RECEIVER_FROM_OUTER_SCOPE"))
+    }
+
+    @Test
+    fun `a suffix the new diagnostic has no factory for is dropped`() {
+        assertEquals("KOTRAIL_MUTATED_OUTSIDE_OWNER", DiagnosticIds.renamedTo("KOTRAIL_STATE_WRITTEN_OUTSIDE_OWNER_ERROR"))
+    }
+
+    @Test
+    fun `an id that was not renamed has no new name`() {
+        assertNull(DiagnosticIds.renamedTo("KOTRAIL_MUTATED_OUTSIDE_OWNER"))
+        assertNull(DiagnosticIds.renamedTo("KOTRAIL_NO_SUCH_CHECK"))
+        assertNull(DiagnosticIds.renamedTo("UNCHECKED_CAST"))
+    }
+}
