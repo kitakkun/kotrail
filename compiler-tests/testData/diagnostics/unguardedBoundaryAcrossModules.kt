@@ -19,6 +19,8 @@ data class Padding(val size: Int) {
     fun copy(scale: Double): Padding = Padding((size * scale).toInt())
 }
 
+class InvalidArgumentException(name: String) : IllegalArgumentException("bad value for $name")
+
 // MODULE: main(protocol)
 // KOTRAIL_CONFIG: rules.unguardedBoundary=on
 // FILE: AttributeStore.kt
@@ -28,6 +30,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import protocol.CaptureOptions
 import protocol.Connection
+import protocol.InvalidArgumentException
 import protocol.NodeId
 import protocol.Padding
 import protocol.SetViewAttribute
@@ -108,6 +111,34 @@ class LayoutParser(private val scope: CoroutineScope) {
     private fun widen(attribute: SetViewAttribute): SetViewAttribute {
         val (nodeId, value) = attribute
         return attribute.copy(nodeId = nodeId + 1, value = value.trim())
+    }
+}
+
+class ArgumentReader(private val scope: CoroutineScope) {
+    private suspend fun open(connection: Connection) {}
+
+    private suspend fun requireValue(value: String?): String = value ?: throw InvalidArgumentException("value")
+
+    fun read(value: String?) {
+        // Not reported: an exception declared in another module only stores its message, whether the try throws
+        // it or the module's own requireValue does.
+        scope.launch {
+            try {
+                if (value == "") throw InvalidArgumentException("value")
+                requireValue(value)
+            } catch (e: IllegalStateException) {
+            }
+        }
+
+        // Reported, naming the constructor that follows the exception's: a regular class's constructor in the same
+        // try still runs code this module does not declare.
+        scope.launch {
+            try {
+                val text = value ?: throw InvalidArgumentException("value")
+                open(Connection(text))
+            } catch (<!KOTRAIL_BOUNDARY_UNGUARDED!>e: IllegalStateException<!>) {
+            }
+        }
     }
 }
 

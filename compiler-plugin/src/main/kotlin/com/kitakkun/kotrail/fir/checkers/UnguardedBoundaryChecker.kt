@@ -63,6 +63,7 @@ import org.jetbrains.kotlin.fir.unwrapFakeOverrides
 import org.jetbrains.kotlin.fir.visitors.FirVisitorVoid
 import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.FqName
+import org.jetbrains.kotlin.name.StandardClassIds
 import org.jetbrains.kotlin.resolve.DataClassResolver
 import org.jetbrains.kotlin.types.AbstractTypeChecker
 import org.jetbrains.kotlin.util.OperatorNameConventions
@@ -102,8 +103,9 @@ import org.jetbrains.kotlin.util.OperatorNameConventions
  * has no body here and is not followed. The constructor of a data class or a value class declared
  * outside does not count: it only holds the values it is given
  * (`writeAndRecord(SetViewAttribute(...))` counts for what `writeAndRecord` calls, not for the
- * constructor). Nor do the members the compiler generates for a data class, `copy` and
- * `componentN` among them, which only read or copy those values.
+ * constructor). Nor does the constructor of a `Throwable` subclass, which only stores its message
+ * and cause (`throw ProtocolException("bad value")`), nor the members the compiler generates for
+ * a data class, `copy` and `componentN` among them, which only read or copy those values.
  * Quiet: a try whose every clause rethrows (cleanup, translation), a try nested in the try block
  * of a try at the same root with a broad clause or a clause that does not rethrow (what escapes
  * the inner try reaches that try, which is judged for its whole block instead), a launcher whose
@@ -298,19 +300,19 @@ object UnguardedBoundaryChecker : FirTryExpressionChecker(MppCheckerKind.Common)
     }
 
     /**
-     * A constructor of a data class or a value class, which only stores what it is given, or a
-     * member the compiler generates for a data class, which only reads, compares or copies those
-     * values: `copy`, `componentN`, and `equals`, `hashCode` and `toString` when the class does not
-     * declare its own. A data class loaded from a class file does not say which of its members
-     * were generated. Its `copy` counts when it takes the primary constructor's parameter types,
-     * and its `componentN` when it takes nothing and N is at most their number, since the compiler
-     * rejects a member written by hand with either signature; its `equals`, `hashCode` and
-     * `toString` still count as calls out.
+     * A constructor of a data class, a value class or a subclass of `Throwable`, which only stores
+     * what it is given, or a member the compiler generates for a data class, which only reads,
+     * compares or copies those values: `copy`, `componentN`, and `equals`, `hashCode` and
+     * `toString` when the class does not declare its own. A data class loaded from a class file
+     * does not say which of its members were generated. Its `copy` counts when it takes the
+     * primary constructor's parameter types, and its `componentN` when it takes nothing and N is
+     * at most their number, since the compiler rejects a member written by hand with either
+     * signature; its `equals`, `hashCode` and `toString` still count as calls out.
      */
     private fun FirCallableSymbol<*>.onlyHoldsValues(session: FirSession): Boolean {
         if (this is FirConstructorSymbol) {
             val owner = resolvedReturnType.toRegularClassSymbol(session) ?: return false
-            return owner.isData || owner.isInlineOrValue
+            return owner.isData || owner.isInlineOrValue || resolvedReturnType.isSubtypeOf(StandardClassIds.Throwable, session)
         }
         val member = unwrapFakeOverrides() as? FirNamedFunctionSymbol ?: return false
         val owner = member.dispatchReceiverType?.toRegularClassSymbol(session)?.takeIf { it.isData } ?: return false

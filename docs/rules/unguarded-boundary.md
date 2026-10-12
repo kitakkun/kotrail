@@ -107,8 +107,10 @@ back by an incremental compilation: a library, or another module of the same bui
   value (`block()`, `capture(frame)`, a function-typed parameter or property), whose code is
   unknown at this point. That is the code most likely to throw something unexpected. The
   constructor of a data class or a value class declared outside does not count: it only holds
-  the values it is given. The constructor of any other class counts, since its `init` can run
-  anything. Nor do the members the compiler generates for a data class, which only read, compare
+  the values it is given. Nor does the constructor of an exception, a subclass of `Throwable`,
+  which only stores its message and cause: `throw ProtocolException("bad value")` and
+  `value ?: throw ProtocolException("missing")` call out to nothing. The constructor of any
+  other class counts, since its `init` can run anything. Nor do the members the compiler generates for a data class, which only read, compare
   or copy those values: `copy`, `componentN` (a destructuring declaration's too), and `equals`,
   `hashCode` and `toString` where the class does not declare its own. A class file does not
   record which members were generated, so for a data class loaded from one, `copy` and
@@ -213,9 +215,9 @@ block calls nothing else; `writeAndRecord(StringBuilder(label))` around a projec
   `events.map { try { ... } catch (e: IOException) { ... } }.catch { ... }.stateIn(...)`.
 - The try block calls only the project's own code that reaches no call out within three
   functions, the standard library, or kotlinx.coroutines, and invokes no function-typed value.
-  Constructors of data classes and value classes declared outside, and the members generated
-  for a data class, count as none of these (`capture(last ?: CaptureOptions())` around the
-  project's own `capture`, `options.copy(depth = 2)`).
+  Constructors of data classes, value classes and exceptions declared outside, and the members
+  generated for a data class, count as none of these (`capture(last ?: CaptureOptions())` around
+  the project's own `capture`, `options.copy(depth = 2)`, `throw ProtocolException("bad value")`).
 - The `try` is anywhere but at the top of a root: in an ordinary function, a property
   initializer, an `init` block, or the lambda of `async` or `withContext`.
 
@@ -268,7 +270,8 @@ it looks at every `FirFunctionCall`, an implicit `invoke` included, in `visitEle
 visitor does not route `FirImplicitInvokeCall` through `visitFunctionCall`. An `invoke` whose
 receiver has a function type (`isSomeFunctionType`, which covers Compose's function kinds) is a
 function-typed invocation. A constructor whose class (`resolvedReturnType.toRegularClassSymbol`)
-is a data class or a value class is not a candidate, nor is a member of a data class (the class
+is a data class or a value class, or whose type is a subtype of `kotlin.Throwable` (Java's
+exceptions included, whose `java.lang.Throwable` maps to it), is not a candidate, nor is a member of a data class (the class
 of its dispatch receiver, fake overrides unwrapped) that the compiler generated: one whose origin
 is `FirDeclarationOrigin.Synthetic.DataClassMember`, as for a class compiled from source, or,
 for a class loaded from a class file, where every member's origin is `Library`, a `copy` whose
