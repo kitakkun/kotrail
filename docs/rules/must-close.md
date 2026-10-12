@@ -53,6 +53,14 @@ because nothing in the code it is looking at says the object is a resource.
   is no list of ownership-taking functions to configure; only a creation that takes it in a
   scope function's lambda (`let { Wrapper(it) }`) wraps it instead, and leaves it the
   function's to close.
+- The resource is chosen by an `if` or a `when` that is handed on, returned, closed or stored:
+  every branch's value goes where the `if` goes. `val source = if (buffered) Wrapper(raw) else
+  raw` followed by `VideoStream(source)`, the same `if` written in the argument, and
+  `fun open() = if (primary) FileInputStream(a) else FileInputStream(b)` settle what each
+  branch yields. A branch that jumps away (`throw`, `return`, `error(...)`) yields nothing, and a
+  local initialized from another (`val copy = raw`) holds what that one holds. The wrapper that
+  takes the chosen streams (`VideoStream(...)`) carries them from there, and is reported if
+  nothing settles it.
 - The resource is a wrapper over a borrowed stream: a stream the function received rather than
   created (a parameter, `this`, a property, the result of a call that is not a creation).
   Closing the wrapper would close the lender's stream, so the wrapper is not the function's to
@@ -159,10 +167,14 @@ off the heap, in a loop, following the helpers a loop calls; this rule covers an
 creations, what the elements above each one do with it (`use`, return, assignment, argument),
 the locals initialized from a creation (through scope functions, safe calls, `?:`, the result
 of a `use` / `let` / `run` lambda and the `channel` of a `RandomAccessFile`, `FileInputStream` or
-`FileOutputStream`, read as a property or through `getChannel()`, which stands for its file),
+`FileOutputStream`, read as a property or through `getChannel()`, which stands for its file;
+each local with the value of every branch of an `if` or `when` initializer, a read of another
+such local standing for that local's values),
 the `close()` / `use` calls on those locals and the bound callable references whose receiver is
 one of them; a scope function whose lambda passes its parameter or receiver to a call that is not
-a creation hands its receiver on. An assignment whose target resolves
+a creation hands its receiver on. An argument, an assigned value and a value the elements above
+a creation pass upward are followed into the branches of an `if` or `when` the same way (the last
+statement of each branch's block). An assignment whose target resolves
 to a non-local property symbol (a Java synthetic property, whose setter is the Java method,
 included) settles the local its right side reads. A creation with a closeable argument
 that is not itself a creation (directly or through a local holding one), or that is a creation

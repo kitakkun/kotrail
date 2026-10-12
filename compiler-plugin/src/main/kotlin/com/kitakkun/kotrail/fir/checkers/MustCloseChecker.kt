@@ -15,6 +15,7 @@ import org.jetbrains.kotlin.fir.declarations.FirAnonymousFunction
 import org.jetbrains.kotlin.fir.declarations.FirNamedFunction
 import org.jetbrains.kotlin.fir.declarations.FirProperty
 import org.jetbrains.kotlin.fir.expressions.FirAnonymousFunctionExpression
+import org.jetbrains.kotlin.fir.expressions.FirBlock
 import org.jetbrains.kotlin.fir.expressions.FirCallableReferenceAccess
 import org.jetbrains.kotlin.fir.expressions.FirCheckedSafeCallSubject
 import org.jetbrains.kotlin.fir.expressions.FirElvisExpression
@@ -27,6 +28,8 @@ import org.jetbrains.kotlin.fir.expressions.FirSafeCallExpression
 import org.jetbrains.kotlin.fir.expressions.FirSmartCastExpression
 import org.jetbrains.kotlin.fir.expressions.FirThisReceiverExpression
 import org.jetbrains.kotlin.fir.expressions.FirVariableAssignment
+import org.jetbrains.kotlin.fir.expressions.FirWhenBranch
+import org.jetbrains.kotlin.fir.expressions.FirWhenExpression
 import org.jetbrains.kotlin.fir.expressions.unwrapArgument
 import org.jetbrains.kotlin.fir.references.toResolvedCallableSymbol
 import org.jetbrains.kotlin.fir.resolve.fullyExpandedType
@@ -38,6 +41,7 @@ import org.jetbrains.kotlin.fir.symbols.impl.FirValueParameterSymbol
 import org.jetbrains.kotlin.fir.types.ConeKotlinType
 import org.jetbrains.kotlin.fir.types.ConeStarProjection
 import org.jetbrains.kotlin.fir.types.constructClassLikeType
+import org.jetbrains.kotlin.fir.types.isNothing
 import org.jetbrains.kotlin.fir.types.isNullableNothing
 import org.jetbrains.kotlin.fir.types.renderReadable
 import org.jetbrains.kotlin.fir.types.resolvedType
@@ -71,6 +75,12 @@ import org.jetbrains.kotlin.types.AbstractTypeChecker
  * or on a local holding it: `Surface().also { surfaces += it }`), or the receiver of a bound
  * callable reference (`thread(block = reader::close)`), where whoever receives it is the owner.
  * Everything else is a leak on every path, reported at the creation.
+ *
+ * A value chosen by an `if` or a `when` is each of its branches': `val source = if (c) Wrapper(raw)
+ * else raw` holds the wrapper on one path and `raw` on the other, so handing `source` on, closing it
+ * or returning it settles both, and so does writing the `if` in the argument itself. A local
+ * initialized from another (`val copy = raw`) holds what that one holds. A branch that jumps away
+ * (`throw`, `return`, `error(...)`) yields nothing.
  *
  * The channel of a `RandomAccessFile`, a `FileInputStream` or a `FileOutputStream`
  * (`file.channel`, `stream.getChannel()`) closes the file it was taken from when it is closed, so
@@ -167,7 +177,12 @@ object MustCloseChecker : NamedFunctionChecker(MppCheckerKind.Common) {
     ) : FirVisitorVoid() {
         private val created = LinkedHashMap<FirFunctionCall, String>()
         private val settled = HashSet<FirFunctionCall>()
-        private val locals = HashMap<FirBasedSymbol<*>, FirFunctionCall>()
+
+        /**
+         * The locals initialized from a call, directly or on a branch of an `if` or `when`, each with the values it
+         * may hold ([heldValues]): settling the local settles every creation among them.
+         */
+        private val locals = HashMap<FirBasedSymbol<*>, List<FirExpression>>()
         private val settledLocals = HashSet<FirBasedSymbol<*>>()
         private val ancestors = ArrayList<FirElement>()
 
@@ -181,7 +196,7 @@ object MustCloseChecker : NamedFunctionChecker(MppCheckerKind.Common) {
         private val closed = HashSet<FirBasedSymbol<*>>()
 
         fun leaked(): List<Pair<FirFunctionCall, String>> = created.entries
-            .filter { (call, _) -> call !in settled && locals.entries.none { (local, creation) -> creation === call && local in settledLocals } }
+            .filter { (call, _) -> call !in settled && locals.none { (local, held) -> local in settledLocals && held.any { it === call } } }
             .map { (call, type) -> call to type }
 
         override fun visitElement(element: FirElement) {
@@ -220,8 +235,8 @@ object MustCloseChecker : NamedFunctionChecker(MppCheckerKind.Common) {
 
         override fun visitProperty(property: FirProperty) {
             property.initializer?.let { localInitializers[property.symbol] = it }
-            val initializer = property.initializer?.let { unwrapScopeChain(it) } as? FirFunctionCall
-            if (initializer != null) locals[property.symbol] = initializer
+            val held = property.initializer?.let(::heldValues)
+            if (held != null && held.any { it is FirFunctionCall }) locals[property.symbol] = held
             visitElement(property)
         }
 
@@ -246,11 +261,14 @@ object MustCloseChecker : NamedFunctionChecker(MppCheckerKind.Common) {
             if ((functionCall.fqName() in WRAPPERS || functionCall.isChannel()) && isSettledAbove(functionCall)) {
                 functionCall.explicitReceiver?.localSymbol()?.let { settledLocals += it }
             }
-            // A resource handed to another call is that call's to close.
+            // A resource handed to another call is that call's to close, whichever branch yields it.
             for (argument in functionCall.argumentList.arguments) {
                 val expression = argument.unwrapArgument().unwrapped()
                 expression.localSymbol()?.let { settledLocals += it }
-                (unwrapScopeChain(expression) as? FirFunctionCall)?.let { settled += it }
+                for (value in branchValues(expression)) {
+                    value.localSymbol()?.let { settledLocals += it }
+                    (value as? FirFunctionCall)?.let { settled += it }
+                }
             }
             visitElement(functionCall)
         }
@@ -270,7 +288,7 @@ object MustCloseChecker : NamedFunctionChecker(MppCheckerKind.Common) {
         override fun visitVariableAssignment(variableAssignment: FirVariableAssignment) {
             val target = (variableAssignment.lValue as? FirPropertyAccessExpression)?.calleeReference?.toResolvedCallableSymbol()
             if (target is FirPropertySymbol && !target.isLocal) {
-                unwrapScopeChain(variableAssignment.rValue).localSymbol()?.let { settledLocals += it }
+                for (value in branchValues(variableAssignment.rValue)) value.localSymbol()?.let { settledLocals += it }
             }
             visitElement(variableAssignment)
         }
@@ -317,9 +335,9 @@ object MustCloseChecker : NamedFunctionChecker(MppCheckerKind.Common) {
             call.argumentList.arguments.any { argument ->
                 val expression = argument.unwrapArgument().unwrapped()
                 if (expression is FirAnonymousFunctionExpression || !expression.resolvedType.isCloseable()) return@any false
-                val local = expression.localSymbol()
-                val inner = if (local != null) locals.getValue(local) else unwrapScopeChain(expression) as? FirFunctionCall
-                inner == null || !isCreation(inner) || wrapsBorrowed(inner, visited)
+                heldValues(expression).any { inner ->
+                    inner.resolvedType.isCloseable() && (inner !is FirFunctionCall || !isCreation(inner) || wrapsBorrowed(inner, visited))
+                }
             }
 
         /**
@@ -341,11 +359,7 @@ object MustCloseChecker : NamedFunctionChecker(MppCheckerKind.Common) {
             if (receiver is FirCheckedSafeCallSubject) receiver = receiver.originalReceiverRef.value.unwrapped()
             if (!receiver.resolvedType.isCloseable()) return false
             if (isOwnedBySource(receiver)) return true
-            val local = receiver.localSymbol()
-            if (local != null) return wrapsBorrowed(locals.getValue(local), visited)
-            val inner = unwrapScopeChain(receiver)
-            if (inner is FirFunctionCall) return wrapsBorrowed(inner, visited)
-            return isRootedAtParameterOrThis(inner)
+            return heldValues(receiver).any { inner -> if (inner is FirFunctionCall) wrapsBorrowed(inner, visited) else isRootedAtParameterOrThis(inner) }
         }
 
         /**
@@ -371,9 +385,8 @@ object MustCloseChecker : NamedFunctionChecker(MppCheckerKind.Common) {
         }
 
         /** A local holding a creation this function tracks: the creation carries the obligation, and is reported if nothing settles it. */
-        private fun holdsTrackedCreation(local: FirBasedSymbol<*>): Boolean {
-            val creation = locals[local] ?: return false
-            return resourceType(creation) != null && !wrapsBorrowed(creation, HashSet())
+        private fun holdsTrackedCreation(local: FirBasedSymbol<*>): Boolean = locals[local].orEmpty().any { creation ->
+            creation is FirFunctionCall && resourceType(creation) != null && !wrapsBorrowed(creation, HashSet())
         }
 
         /** The local, parameter or property this expression reads, through a smart cast or a safe call. */
@@ -499,11 +512,34 @@ object MustCloseChecker : NamedFunctionChecker(MppCheckerKind.Common) {
                     }
                     parent is FirFunctionCall && parent.argumentList.arguments.any { it.unwrapArgument().unwrapped() === current } -> return true
                     parent is FirElvisExpression && parent.lhs.unwrapped() === current -> current = parent
+                    parent is FirBlock && parent.statements.lastOrNull() === current -> current = parent
+                    parent is FirWhenBranch && parent.result === current -> current = parent
+                    parent is FirWhenExpression && parent.branches.any { it === current } -> current = parent
                     parent is FirProperty && parent.initializer?.unwrapped() === current -> return false
                     else -> return false
                 }
             }
             return false
+        }
+
+        /**
+         * The values [expression] may hold, one per branch of an `if` or a `when` ([branchValues]), a read of a local
+         * in [locals] standing for what that local holds.
+         */
+        private fun heldValues(expression: FirExpression): List<FirExpression> =
+            branchValues(expression).flatMap { value -> value.localSymbol()?.let { locals.getValue(it) } ?: listOf(value) }
+
+        /**
+         * What [expression] evaluates to on each branch of an `if` or a `when`, nested ones included, through
+         * [unwrapScopeChain]: the expression itself when it is neither. A branch that jumps away yields nothing.
+         */
+        private fun branchValues(expression: FirExpression): List<FirExpression> {
+            val value = unwrapScopeChain(expression)
+            if (value !is FirWhenExpression) return listOf(value)
+            return value.branches.flatMap { branch ->
+                val last = branch.result.statements.lastOrNull() as? FirExpression
+                if (last == null || last.resolvedType.isNothing) emptyList() else branchValues(last)
+            }
         }
 
         /**

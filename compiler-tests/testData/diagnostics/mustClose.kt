@@ -325,6 +325,52 @@ fun handsOffInScope(pool: Pool, sinks: MutableList<AutoCloseable>) {
     <!KOTRAIL_RESOURCE_NOT_CLOSED!>Surface()<!>.also { it.toString() }
 }
 
+class VideoStream(private val source: InputStream) : AutoCloseable {
+    override fun close() = source.close()
+}
+
+fun openVideo(path: String, buffered: Boolean): VideoStream {
+    // Not reported: whichever branch runs, the stream it yields goes into the VideoStream returned.
+    val raw = FileInputStream(path)
+    val source = if (buffered) Wrapper(raw) else raw
+    return VideoStream(source)
+}
+
+fun openVideoInline(path: String, buffered: Boolean): VideoStream {
+    // Not reported: the same with the if written in the argument.
+    val raw = FileInputStream(path)
+    return VideoStream(if (buffered) Wrapper(raw) else raw)
+}
+
+fun openVideoByMode(path: String, mode: Int): VideoStream {
+    // Not reported: every branch of the when that yields a stream hands it on.
+    val raw = FileInputStream(path)
+    val source = when (mode) {
+        0 -> raw
+        1 -> Wrapper(raw)
+        else -> error("unknown mode $mode")
+    }
+    return VideoStream(source)
+}
+
+fun playVideo(path: String, buffered: Boolean): Int {
+    // Reported: the VideoStream takes over the stream of either branch, and nothing closes it.
+    val raw = FileInputStream(path)
+    val stream = <!KOTRAIL_RESOURCE_NOT_CLOSED!>VideoStream(if (buffered) Wrapper(raw) else raw)<!>
+    return stream.hashCode()
+}
+
+fun openEither(path: String, fallback: String, primary: Boolean): InputStream =
+    // Not reported: the if is returned, with the stream of whichever branch runs.
+    if (primary) FileInputStream(path) else FileInputStream(fallback)
+
+fun consumeCopy(path: String) {
+    // Not reported: a local initialized from another holds the same stream.
+    val raw = FileInputStream(path)
+    val copy = raw
+    consume(copy)
+}
+
 /* GENERATED_FIR_TAGS: additiveExpression, assignment, classDeclaration, elvisExpression, flexibleType,
 functionDeclaration, functionalType, integerLiteral, javaFunction, lambdaLiteral, localProperty, nullableType, override,
 propertyDeclaration, safeCall, stringLiteral, tryExpression */
