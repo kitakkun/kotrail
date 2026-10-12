@@ -306,6 +306,25 @@ fun channels(path: String, file: File): Long {
     return size + position + leaked.size()
 }
 
+class Pool {
+    val members = mutableListOf<Surface>()
+}
+
+fun handsOffInScope(pool: Pool, sinks: MutableList<AutoCloseable>) {
+    // Not reported: added to a collection the caller owns inside also, apply or let, as through a local.
+    Surface().also { pool.members += it }
+    Surface().also { pool.members.add(it) }
+    Surface().apply { sinks += this }
+    Surface().let { sinks.add(it) }
+    val kept = Surface()
+    kept.also { sinks.add(it) }
+    val local = Surface()
+    sinks += local
+
+    // Reported: the lambda only reads the surface.
+    <!KOTRAIL_RESOURCE_NOT_CLOSED!>Surface()<!>.also { it.toString() }
+}
+
 /* GENERATED_FIR_TAGS: additiveExpression, assignment, classDeclaration, elvisExpression, flexibleType,
 functionDeclaration, functionalType, integerLiteral, javaFunction, lambdaLiteral, localProperty, nullableType, override,
 propertyDeclaration, safeCall, stringLiteral, tryExpression */

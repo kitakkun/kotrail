@@ -66,9 +66,11 @@ import org.jetbrains.kotlin.types.AbstractTypeChecker
  * the caller owns it. The resource is fine when it is the receiver of `use { }` (through scope
  * functions and safe calls), a local the body closes with `close()` or `use`, or when it leaves
  * the function: returned, assigned to a property (directly or through a local, a Java setter's
- * property form such as `thread.contextClassLoader = loader` included), passed as an argument,
- * or the receiver of a bound callable reference (`thread(block = reader::close)`), where whoever
- * receives it is the owner. Everything else is a leak on every path, reported at the creation.
+ * property form such as `thread.contextClassLoader = loader` included), passed as an argument
+ * (also from the lambda of `also`, `apply`, `let`, `run`, `takeIf` or `takeUnless` called on it
+ * or on a local holding it: `Surface().also { surfaces += it }`), or the receiver of a bound
+ * callable reference (`thread(block = reader::close)`), where whoever receives it is the owner.
+ * Everything else is a leak on every path, reported at the creation.
  *
  * The channel of a `RandomAccessFile`, a `FileInputStream` or a `FileOutputStream`
  * (`file.channel`, `stream.getChannel()`) closes the file it was taken from when it is closed, so
@@ -237,7 +239,7 @@ object MustCloseChecker : NamedFunctionChecker(MppCheckerKind.Common) {
                 created[functionCall] = type
                 if (isSettledAbove(functionCall)) settled += functionCall
             }
-            if (functionCall.settlesReceiver()) {
+            if (functionCall.settlesReceiver() || (functionCall.fqName() in SCOPE_FUNCTIONS && functionCall.passesReceiverOn())) {
                 functionCall.explicitReceiver?.localSymbol()?.let { settledLocals += it }
             }
             // `sink.buffer().use { }`, `file.getChannel().use { }`: the wrapper's closing closes the local it wraps.
@@ -434,6 +436,39 @@ object MustCloseChecker : NamedFunctionChecker(MppCheckerKind.Common) {
         }
 
         /**
+         * `also { surfaces += it }`, `apply { registry.add(this) }`: the lambda passes its receiver to a call as an
+         * argument, which takes it over. A creation that takes it (`let { Wrapper(it) }`) wraps it instead, and the
+         * wrapper is not tracked, so the receiver stays this function's to close.
+         */
+        private fun FirFunctionCall.passesReceiverOn(): Boolean {
+            val lambda = (argumentList.arguments.lastOrNull()?.unwrapArgument() as? FirAnonymousFunctionExpression)?.anonymousFunction
+                ?: return false
+            val receivers = listOfNotNull(lambda.valueParameters.firstOrNull()?.symbol, lambda.receiverParameter?.symbol)
+            if (receivers.isEmpty()) return false
+            var found = false
+            lambda.accept(object : FirVisitorVoid() {
+                override fun visitElement(element: FirElement) {
+                    if (found) return
+                    if (element is FirFunctionCall && !isCreation(element) &&
+                        element.argumentList.arguments.any { it.unwrapArgument().unwrapped().reads(receivers) }
+                    ) {
+                        found = true
+                        return
+                    }
+                    element.acceptChildren(this)
+                }
+            })
+            return found
+        }
+
+        /** Whether this reads one of [symbols]: a parameter by name, or a lambda's receiver as `this`. */
+        private fun FirExpression.reads(symbols: List<FirBasedSymbol<*>>): Boolean = when (this) {
+            is FirThisReceiverExpression -> calleeReference.boundSymbol?.let { it in symbols } == true
+            is FirPropertyAccessExpression -> calleeReference.toResolvedCallableSymbol()?.let { it in symbols } == true
+            else -> false
+        }
+
+        /**
          * Whether the creation is settled by what is above it: the receiver of `use { }` (through scope
          * functions, safe calls, wrappers and channels), returned, assigned to a property, or an argument of a call.
          */
@@ -452,14 +487,14 @@ object MustCloseChecker : NamedFunctionChecker(MppCheckerKind.Common) {
                         val name = selector.fqName() ?: return false
                         if (name in USE) return true
                         if (name !in SCOPE_FUNCTIONS && name !in WRAPPERS) return false
-                        if (name in SCOPE_FUNCTIONS && selector.assignsToProperty()) return true
+                        if (name in SCOPE_FUNCTIONS && (selector.assignsToProperty() || selector.passesReceiverOn())) return true
                         current = parent
                     }
                     parent is FirFunctionCall && parent.explicitReceiver?.unwrapped() === current -> {
                         val name = parent.fqName() ?: return false
                         if (name in USE) return true
                         if (name !in SCOPE_FUNCTIONS && name !in WRAPPERS) return false
-                        if (name in SCOPE_FUNCTIONS && parent.assignsToProperty()) return true
+                        if (name in SCOPE_FUNCTIONS && (parent.assignsToProperty() || parent.passesReceiverOn())) return true
                         current = parent
                     }
                     parent is FirFunctionCall && parent.argumentList.arguments.any { it.unwrapArgument().unwrapped() === current } -> return true
