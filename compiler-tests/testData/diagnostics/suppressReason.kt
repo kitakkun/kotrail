@@ -157,6 +157,64 @@ fun <T> localProperty(raw: Any): T {
 
 val initializerExpression: List<String> = <!KOTRAIL_SUPPRESS_WITHOUT_REASON!>@Suppress("UNCHECKED_CAST")<!> (Any() as List<String>)
 
+/**
+ * A suppression on a parameter takes the text of its tag in the KDoc of the function as its reason.
+ *
+ * @param timeoutMillis the SDK takes milliseconds
+ */
+fun pollDocumented(
+    host: String,
+    @Suppress("KOTRAIL_PREFER_DURATION") timeoutMillis: Long,
+) {}
+
+/**
+ * The tag of a constructor property is `@property`, or `@param` as for any other parameter.
+ *
+ * @property expiresAtMillis the wire format names it in milliseconds
+ * @param startedAtMillis the wire format names it in milliseconds,
+ *   as it does every instant
+ * @property updatedAtMillis so it does here
+ */
+class DocumentedSession(
+    val id: String,
+    @Suppress("KOTRAIL_PREFER_DURATION") val expiresAtMillis: Long,
+    @Suppress("KOTRAIL_PREFER_DURATION") val startedAtMillis: Long,
+    @property:Suppress("KOTRAIL_PREFER_DURATION") val updatedAtMillis: Long,
+) {
+    /**
+     * @param timeoutMillis the SDK takes milliseconds
+     */
+    constructor(
+        id: String,
+        @Suppress("KOTRAIL_PREFER_DURATION") timeoutMillis: Long,
+    ) : this(id, timeoutMillis, timeoutMillis, timeoutMillis)
+}
+
+/**
+ * Reported: a tag without text, the tag of another parameter, and a property tag on what is no property.
+ *
+ * @param timeoutMillis
+ * @param attempts how many times to try
+ * @property delayMillis a function has no properties
+ */
+fun pollUndocumented(
+    host: String,
+    <!KOTRAIL_SUPPRESS_WITHOUT_REASON!>@Suppress("KOTRAIL_PREFER_DURATION")<!> timeoutMillis: Long,
+    attempts: Int,
+    <!KOTRAIL_SUPPRESS_WITHOUT_REASON!>@Suppress("KOTRAIL_PREFER_DURATION")<!> intervalMillis: Long,
+    <!KOTRAIL_SUPPRESS_WITHOUT_REASON!>@Suppress("KOTRAIL_PREFER_DURATION")<!> delayMillis: Long,
+) {}
+
+/**
+ * Reported: a plain constructor parameter is no property.
+ *
+ * @property delayMillis a parameter has no property tag
+ */
+class Poller(
+    val host: String,
+    <!KOTRAIL_SUPPRESS_WITHOUT_REASON!>@Suppress("KOTRAIL_PREFER_DURATION")<!> delayMillis: Long,
+)
+
 /* GENERATED_FIR_TAGS: annotationUseSiteTargetFile, annotationUseSiteTargetPropertyGetter, asExpression,
 classDeclaration, classReference, functionDeclaration, getter, integerLiteral, localProperty, primaryConstructor,
 propertyDeclaration, stringLiteral */

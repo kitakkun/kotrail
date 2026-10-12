@@ -15,13 +15,18 @@ import org.jetbrains.kotlin.fir.analysis.checkers.MppCheckerKind
 import org.jetbrains.kotlin.fir.analysis.checkers.context.CheckerContext
 import org.jetbrains.kotlin.fir.analysis.checkers.declaration.FirBasicDeclarationChecker
 import org.jetbrains.kotlin.fir.analysis.checkers.expression.FirBasicExpressionChecker
+import org.jetbrains.kotlin.fir.correspondingProperty
 import org.jetbrains.kotlin.fir.declarations.FirDeclaration
 import org.jetbrains.kotlin.fir.declarations.FirFile
+import org.jetbrains.kotlin.fir.declarations.FirProperty
+import org.jetbrains.kotlin.fir.declarations.FirValueParameter
 import org.jetbrains.kotlin.fir.declarations.toAnnotationClassIdSafe
 import org.jetbrains.kotlin.fir.expressions.FirAnnotation
 import org.jetbrains.kotlin.fir.expressions.FirAnnotationCall
 import org.jetbrains.kotlin.fir.expressions.FirLiteralExpression
 import org.jetbrains.kotlin.fir.expressions.FirStatement
+import org.jetbrains.kotlin.fir.symbols.impl.FirClassSymbol
+import org.jetbrains.kotlin.fir.symbols.impl.FirConstructorSymbol
 import org.jetbrains.kotlin.fir.visitors.FirVisitorVoid
 import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.FqName
@@ -56,6 +61,14 @@ import org.jetbrains.kotlin.types.ConstantValueKind
  * id with another is checked, as decided by [SuppressedIds]. Whether a reason is there is decided
  * from the file's text by [SuppressionReason]: a comment on the annotation's line or the line
  * above, or a comment above the group of annotated declarations it belongs to.
+ *
+ * A suppression on a value parameter, or on a property declared in a primary constructor, also
+ * takes the text of the parameter's tag in the KDoc of the declaration around it, which keeps the
+ * reason out of the parameter list: `@param timeoutMillis the SDK takes milliseconds` in the KDoc
+ * of the function or constructor, and in the KDoc of the class for a parameter of the primary
+ * constructor, where `@property <name>` documents a property as well. A comment inside the
+ * parameter list that this rule takes as the reason is not reported by [ParameterCommentChecker]
+ * ([reasonLines]).
  */
 object SuppressReasonChecker {
     private val STRING_LITERAL = Regex("\"([^\"\\\\]*)\"")
@@ -78,9 +91,41 @@ object SuppressReasonChecker {
                 val target = annotation.useSiteTarget
                 !onlyTargeted || (target != null && target != AnnotationUseSiteTarget.CONSTRUCTOR_PARAMETER)
             }
-            reportWithoutReason(own, text)
+            reportWithoutReason(own, text) { isDocumentedByTag(declaration, text) }
+        }
+
+        /**
+         * Whether [declaration], a value parameter or a property declared in a primary
+         * constructor, has text under its tag in the KDoc of the declaration around it:
+         * `@param <name>` in the KDoc of its function or constructor, of the class for a primary
+         * constructor, where `@property <name>` documents a property as well.
+         */
+        context(context: CheckerContext)
+        private fun isDocumentedByTag(declaration: FirDeclaration, text: CharSequence): Boolean {
+            val parameter = declaration.source ?: return false
+            val (name, owner, tags) = when (declaration) {
+                is FirValueParameter -> {
+                    val function = declaration.containingDeclarationSymbol
+                    if ((function as? FirConstructorSymbol)?.isPrimary == true) {
+                        val tags = if (declaration.correspondingProperty != null) PROPERTY_TAGS else PARAMETER_TAGS
+                        Triple(declaration.name, context.containingDeclarations.lastOrNull { it is FirClassSymbol<*> }, tags)
+                    } else {
+                        Triple(declaration.name, function, PARAMETER_TAGS)
+                    }
+                }
+                is FirProperty -> {
+                    if (parameter.kind != KtFakeSourceElementKind.PropertyFromParameter) return false
+                    Triple(declaration.name, context.containingDeclarations.lastOrNull { it is FirClassSymbol<*> }, PROPERTY_TAGS)
+                }
+                else -> return false
+            }
+            val start = owner?.source?.startOffset?.takeIf { it < parameter.startOffset } ?: return false
+            return SuppressionReason.hasTagReason(text, start, parameter.startOffset, tags, name.asString())
         }
     }
+
+    private val PARAMETER_TAGS = setOf("param")
+    private val PROPERTY_TAGS = setOf("param", "property")
 
     /**
      * Suppressions written on a statement or an expression: `@Suppress("DEPRECATION") legacy()`,
@@ -104,25 +149,51 @@ object SuppressReasonChecker {
                 val start = annotation.source?.startOffset
                 enclosing.none { container -> container.annotations.any { it.source?.startOffset == start } }
             }
-            reportWithoutReason(own, text)
+            reportWithoutReason(own, text) { false }
         }
     }
 
+    /**
+     * The lines of [text], 0-based, that hold the written reason of each annotation among
+     * [annotations] that owes one, as this rule finds it ([SuppressionReason.reasonLines]); none
+     * while the rule is off. The comments on them are what the rule asks for, so a rule that
+     * reports comments leaves them alone.
+     */
+    context(context: CheckerContext)
+    internal fun reasonLines(annotations: List<FirAnnotation>, text: CharSequence): List<IntRange> {
+        if (annotations.isEmpty() || !context.session.kotrailConfig.isEnabled(KotrailRule.SUPPRESS_REASON)) return emptyList()
+        val checked = checked(context.session)
+        return annotations.mapNotNull { annotation ->
+            val at = annotation.source?.takeIf { checked.matches(annotation, context.session) } ?: return@mapNotNull null
+            SuppressionReason.reasonLines(text, at.startOffset, at.endOffset, checked::lineCarriesOne)
+        }
+    }
+
+    /**
+     * Reports each of [annotations] that owes a reason and has none. [documented] says whether a
+     * KDoc tag gives the declaration's suppressions their reason; it is asked only when one lacks
+     * a comment.
+     */
     context(context: CheckerContext, reporter: DiagnosticReporter)
-    private fun reportWithoutReason(annotations: List<FirAnnotation>, text: CharSequence) {
+    private fun reportWithoutReason(annotations: List<FirAnnotation>, text: CharSequence, documented: () -> Boolean) {
         if (annotations.isEmpty()) return
-        val settings = context.session.kotrailConfig.suppressReason
-        val checked = Checked(settings.annotations, SuppressedIds(settings.ids, settings.exemptIds))
+        val checked = checked(context.session)
+        val byTag by lazy(documented)
         for (annotation in annotations) {
             val at = annotation.source ?: continue
             // A `@get:` annotation reaches the accessor as a copy with a fake source that keeps the
             // written offsets.
             if (at.kind is KtFakeSourceElementKind && at.kind !is KtFakeSourceElementKind.FromUseSiteTarget) continue
             if (!checked.matches(annotation, context.session)) continue
-            if (SuppressionReason.hasReason(text, at.startOffset, at.endOffset, checked::lineCarriesOne)) continue
+            if (SuppressionReason.hasReason(text, at.startOffset, at.endOffset, checked::lineCarriesOne) || byTag) continue
             val written = at.text?.toString()?.replace(Regex("\\s+"), " ") ?: continue
             reportKotrail(at, KotrailDiagnostics.SUPPRESS_WITHOUT_REASON, written)
         }
+    }
+
+    private fun checked(session: FirSession): Checked {
+        val settings = session.kotrailConfig.suppressReason
+        return Checked(settings.annotations, SuppressedIds(settings.ids, settings.exemptIds))
     }
 
     /** The configured annotations and ids, with the two ways of recognizing them: on a FIR annotation and on a line of text. */

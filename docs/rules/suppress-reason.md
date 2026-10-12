@@ -29,7 +29,22 @@ fun poll() {
 ```
 
 or the same on the annotation's line: `@Suppress("KOTRAIL_CATCH_TOO_BROAD") // the SDK throws
-its own base type`. A suppression silences a check for every later reader, who then has to
+its own base type`. A suppression on a parameter can also take its reason from the parameter's
+tag in the KDoc, which keeps comments out of the parameter list:
+
+```kotlin
+/**
+ * Polls the device.
+ *
+ * @param timeoutMillis the SDK takes milliseconds
+ */
+fun poll(
+    host: String,
+    @Suppress("KOTRAIL_PREFER_DURATION") timeoutMillis: Long,
+)
+```
+
+A suppression silences a check for every later reader, who then has to
 guess why; the reason belongs next to the annotation, not in a commit message or a review
 thread that the reader will not find. An assistant that runs into a Kotrail error reaches for
 `@Suppress` first; asked for a reason, it either writes the real one down or finds out that
@@ -101,6 +116,16 @@ there is none and fixes the code.
   ```
 - The annotation is one of several on the declaration: a comment above the stack, or on the
   annotation's own line, is what counts; the other annotations' lines are walked through.
+- The annotation is on a value parameter, and the KDoc of the declaration around it has text
+  under the parameter's tag: `@param <name>` in the KDoc of the function or constructor, or in
+  the KDoc of the class for a parameter of the primary constructor, where a `val` or `var` may
+  have `@property <name>` instead (an annotation targeted at the property,
+  `@property:Suppress(...)`, takes the same). The tag's text runs to the next tag, and any text
+  counts; a tag without text, the tag of another parameter, or `@property` on a parameter that
+  declares no property does not.
+- A comment inside a parameter list that this rule takes as the reason of a suppression on one
+  of its parameters is left alone by [No parameter comments](no-parameter-comments.md), so the
+  two rules agree on either form.
 - Generated code, by the project's `generated` settings, like every rule.
 
 ## Related rules
@@ -110,7 +135,9 @@ diagnostic; the comment says why the rule does not apply here.
 
 ## Fixtures
 
-`compiler-tests/testData/diagnostics/suppressReason.kt`
+`compiler-tests/testData/diagnostics/suppressReason.kt`, KDoc tags of parameters included; the
+reason of a suppression inside a parameter list, as No parameter comments sees it, in
+`compiler-tests/testData/diagnostics/noParameterComments.kt`.
 
 ## Implementation notes
 
@@ -123,7 +150,13 @@ For each annotation from `annotations` with a string argument that matches `ids`
 `exemptIds` (`comments/SuppressedIds.kt`), the checker asks `comments/SuppressionReason.kt`
 whether the file's text has a comment on the annotation's line, above it, or above its group;
 FIR keeps no comment nodes, so the decision is made on the source text around the annotation's
-offsets. A property made from a constructor parameter and a default accessor share the
+offsets. For a value parameter, and a property made from a primary-constructor parameter, it then
+reads the KDoc that the source of the declaration around it starts with (the function, the
+constructor, or the class for a primary constructor, found through the parameter's
+`containingDeclarationSymbol` and the checker context) for the parameter's tag. The lines that
+hold a comment's reason are handed to No parameter comments as well
+(`SuppressReasonChecker.reasonLines`), which leaves the comments on them alone. A property made
+from a constructor parameter and a default accessor share the
 annotations written on the parameter or the property; only the targeted ones (`@property:`,
 `@get:`) are checked there. An augmented assignment is desugared into an assignment around its
 operator call (`count += 1`), inside a block when it has a receiver (`holder.total += 1`), and

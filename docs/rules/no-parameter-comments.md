@@ -69,6 +69,23 @@ function written with `fun`. Each comment is reported once, on its own range.
 
   KDoc on a plain parameter, a `//` or `/* */` comment on a property, KDoc with another comment
   between it and the property, and a comment trailing a property are still reported.
+- The reason of a suppression on one of the list's parameters, while
+  [Suppress reason](suppress-reason.md) is on: a comment that rule takes as the written reason of
+  a `@Suppress` there, on the annotation's line or right above it (or above a group of
+  suppressed parameters). Otherwise the two rules could not both be satisfied, and the
+  suppression would have to cover the whole function or class:
+
+  ```kotlin
+  fun poll(
+      @Suppress("KOTRAIL_PREFER_DURATION") timeoutMillis: Long, // the SDK takes milliseconds
+      // how many times to try                                    <- still reported
+      attempts: Int,
+  )
+  ```
+
+  Suppress reason also takes the parameter's `@param` tag in the KDoc as the reason, which keeps
+  the parameter list free of comments altogether. A comment above a suppression that owes no
+  reason (`@Suppress("unused")`) is reported like any other.
 - Argument lists at call sites (`f(/* retries */ 3)`); a name is the answer there, and
   [named arguments for repeated types](named-arguments-for-repeated-types.md) covers the case
   where it matters most.
@@ -90,7 +107,11 @@ visitor: from the `(` before the first parameter's source to the `)` after the l
 over whitespace, commas, and comments. A primary-constructor parameter with a
 `correspondingProperty` is a property; a KDoc comment is its KDoc when whitespace alone separates
 it from where the parameter begins once the comments its source may start with are stepped over
-(the parser binds the KDoc before a declaration into it). The plugin stays clear of the
+(the parser binds the KDoc before a declaration into it). The annotations of each list's
+parameters, and the targeted ones of the properties they declare, go to
+`SuppressReasonChecker.reasonLines`, which answers with the lines that hold the reason of each
+suppression that owes one, as Suppress reason decides it (`comments/SuppressionReason.kt`); a
+comment on one of those lines is not reported. The plugin stays clear of the
 platform's syntax-tree classes, whose relocated names differ between the embeddable compiler and
 the test framework. The report lands on the comment through `CommentRangeAnchor`, shared with
 the comment-length rule.

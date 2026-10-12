@@ -1,4 +1,4 @@
-// KOTRAIL_CONFIG: rules.noParameterComments=on
+// KOTRAIL_CONFIG: rules.noParameterComments=on, rules.suppressReason=on
 
 package custom
 
@@ -84,6 +84,32 @@ val mapped = listOf(1).map { /* n */ n -> n + 1 }
 
 // Not reported: a string that only looks like a comment.
 fun literal(text: String = "// not a comment"): String = text
+
+// Not reported: the comment suppressReason takes as the reason of a suppression on a parameter, on the
+// annotation's line or on the line above it.
+fun poll(
+    @Suppress("KOTRAIL_PREFER_DURATION") timeoutMillis: Long, // the SDK takes milliseconds
+    // The SDK reports its delay in whole seconds,
+    // rounded down.
+    @Suppress("KOTRAIL_PREFER_DURATION")
+    delaySeconds: Long,
+): Long = timeoutMillis + delaySeconds
+
+// Not reported: nor on a property of a primary constructor.
+class Session(
+    val id: String,
+    /* The wire format names it in milliseconds. */
+    @Suppress("KOTRAIL_PREFER_DURATION") val expiresAtMillis: Long,
+)
+
+// Reported: any other comment in the same list, and one above a suppression that owes no reason.
+fun retry(
+    @Suppress("KOTRAIL_PREFER_DURATION") timeoutMillis: Long, // the SDK takes milliseconds
+    <!KOTRAIL_COMMENT_IN_PARAMETER_LIST!>// how many times to try<!>
+    attempts: Int,
+    <!KOTRAIL_COMMENT_IN_PARAMETER_LIST!>// kept for the old callers<!>
+    @Suppress("unused") legacy: Boolean,
+): Long = timeoutMillis * attempts
 
 /* GENERATED_FIR_TAGS: additiveExpression, anonymousFunction, classDeclaration, functionDeclaration, ifExpression,
 integerLiteral, lambdaLiteral, primaryConstructor, propertyDeclaration, secondaryConstructor, stringLiteral */

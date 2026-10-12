@@ -1,6 +1,8 @@
 package com.kitakkun.kotrail.comments
 
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -121,5 +123,39 @@ class SuppressionReasonTest {
     fun `a comment inside a string argument is not a reason`() {
         val written = "@Suppress(\"KOTRAIL_X\", \"// not a comment\")"
         assertFalse(SuppressionReason.hasReason("$written\nfun f() {}", 0, written.length) { line -> "@Suppress" in line })
+    }
+
+    private fun reasonLines(text: String): IntRange? {
+        val start = text.indexOf(annotation)
+        return SuppressionReason.reasonLines(text, start, start + annotation.length) { line -> annotation in line }
+    }
+
+    @Test
+    fun `the reason lines are the annotation's own when a comment is on them, else the comment lines above`() {
+        assertEquals(1..1, reasonLines("fun f(\n    $annotation a: Int, // the SDK takes it\n)"))
+        assertEquals(1..2, reasonLines("fun f(\n    // the SDK takes it,\n    // rounded down\n    $annotation a: Int,\n)"))
+        assertEquals(0..2, reasonLines("/**\n * Polls the device.\n */\n$annotation\nfun f() {}"))
+        assertNull(reasonLines("fun f(\n    b: Int,\n    $annotation a: Int,\n)"))
+    }
+
+    private fun hasTagReason(kdoc: String, tags: Set<String>, name: String): Boolean {
+        val text = "$kdoc\nfun poll(\n    $annotation $name: Long,\n)"
+        return SuppressionReason.hasTagReason(text, 0, text.indexOf(annotation), tags, name)
+    }
+
+    @Test
+    fun `the text of the parameter's tag in the KDoc the declaration starts with is a reason`() {
+        assertTrue(hasTagReason("/**\n * Polls.\n *\n * @param timeoutMillis the SDK takes milliseconds\n */", setOf("param"), "timeoutMillis"))
+        assertTrue(hasTagReason("/** @param [timeoutMillis] the SDK takes milliseconds */", setOf("param"), "timeoutMillis"))
+        assertTrue(hasTagReason("/**\n * @param timeoutMillis\n *   the SDK takes milliseconds\n */", setOf("param"), "timeoutMillis"))
+        assertTrue(hasTagReason("/**\n * @property expiresAt the wire format\n */", setOf("param", "property"), "expiresAt"))
+    }
+
+    @Test
+    fun `a tag without text, another parameter's tag, another kind of tag or no KDoc is not a reason`() {
+        assertFalse(hasTagReason("/**\n * @param timeoutMillis\n * @param attempts how many\n */", setOf("param"), "timeoutMillis"))
+        assertFalse(hasTagReason("/**\n * @param attempts how many\n */", setOf("param"), "timeoutMillis"))
+        assertFalse(hasTagReason("/**\n * @property timeoutMillis the SDK takes milliseconds\n */", setOf("param"), "timeoutMillis"))
+        assertFalse(hasTagReason("/* @param timeoutMillis the SDK takes milliseconds */", setOf("param"), "timeoutMillis"))
     }
 }

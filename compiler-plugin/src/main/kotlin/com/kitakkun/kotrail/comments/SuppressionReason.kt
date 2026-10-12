@@ -23,22 +23,38 @@ package com.kitakkun.kotrail.comments
  * A file annotation (`@file:`) takes only a comment on its own line or on the line directly
  * above, so a license or file header followed by a blank line is not its reason; it is never a
  * group member, and the walk from a declaration stops at it.
+ *
+ * A suppression on a value parameter has one more place for its reason, outside the parameter
+ * list: the text of the parameter's tag in the KDoc of the declaration around it ([hasTagReason]).
  */
 object SuppressionReason {
     private const val MAX_GROUP_LINES = 60
     private const val MAX_BLANK_LINES_BEFORE_COMMENT = 2
 
+    /** `@param name text`, `@param [name] text`: the tag, the name it documents, and the text on its first line. */
+    private val TAG_LINE = Regex("""@(\w+)\s*\[?\s*`?([^\s\]`]*)`?\s*]?\s*(.*)""")
+
     /**
      * [isSuppression] says whether a line of the file carries one of the checked suppression
      * annotations; [annotationStart] and [annotationEnd] are the annotation's offsets in [text].
      */
-    fun hasReason(text: CharSequence, annotationStart: Int, annotationEnd: Int, isSuppression: (String) -> Boolean): Boolean {
+    fun hasReason(text: CharSequence, annotationStart: Int, annotationEnd: Int, isSuppression: (String) -> Boolean): Boolean =
+        reasonLines(text, annotationStart, annotationEnd, isSuppression) != null
+
+    /**
+     * The lines of [text] that hold the reason [hasReason] finds, 0-based: the annotation's own
+     * lines when a comment is on one of them, otherwise the comment lines that end right above it
+     * or above its group, first to last. `null` when there is no reason.
+     */
+    fun reasonLines(text: CharSequence, annotationStart: Int, annotationEnd: Int, isSuppression: (String) -> Boolean): IntRange? {
         val lines = text.split('\n')
         val first = lineIndexOf(lines, annotationStart)
         val last = lineIndexOf(lines, maxOf(annotationStart, annotationEnd - 1))
-        for (index in first..last) if (hasComment(lines[index])) return true
+        if ((first..last).any { hasComment(lines[it]) }) return first..last
 
-        if (text.startsWith("@file:", annotationStart)) return first > 0 && isCommentLine(lines[first - 1])
+        if (text.startsWith("@file:", annotationStart)) {
+            return if (first > 0 && isCommentLine(lines[first - 1])) commentLinesEndingAt(lines, first - 1) else null
+        }
 
         val level = indentOf(lines[first])
         var current = first - 1
@@ -47,24 +63,55 @@ object SuppressionReason {
             val line = lines[current]
             val trimmed = line.trim()
             when {
-                isCommentLine(line) -> return true
-                trimmed.startsWith("@file:") -> return false
+                isCommentLine(line) -> return commentLinesEndingAt(lines, current)
+                trimmed.startsWith("@file:") -> return null
                 trimmed.isEmpty() -> {
                     var above = current - 1
                     while (above >= 0 && lines[above].isBlank()) above--
-                    if (above < 0) return false
-                    if (isCommentLine(lines[above]) && current - above <= MAX_BLANK_LINES_BEFORE_COMMENT) return true
-                    if (!isSuppression(lines[above]) && !closesMember(lines[above], level)) return false
+                    if (above < 0) return null
+                    if (isCommentLine(lines[above]) && current - above <= MAX_BLANK_LINES_BEFORE_COMMENT) return commentLinesEndingAt(lines, above)
+                    if (!isSuppression(lines[above]) && !closesMember(lines[above], level)) return null
                     current = above
                 }
-                isSuppression(line) -> if (hasComment(line)) return true else current--
+                isSuppression(line) -> if (hasComment(line)) return current..current else current--
                 trimmed.startsWith("@") || indentOf(line) > level || closesMember(line, level) -> current--
                 current > 0 && lines[current - 1].trim().startsWith("@") -> current--
-                else -> return false
+                else -> return null
             }
             steps++
         }
+        return null
+    }
+
+    /**
+     * Whether the KDoc that [declarationStart] begins with in [text] gives [name] one of [tags]
+     * (`param`, `property`) with text after the name: `@param timeoutMillis the SDK takes
+     * milliseconds`. A tag's text runs to the next tag or the end of the KDoc, which has to end
+     * before [searchEnd]. Any text counts, as for a comment.
+     */
+    fun hasTagReason(text: CharSequence, declarationStart: Int, searchEnd: Int, tags: Set<String>, name: String): Boolean {
+        val header = text.subSequence(declarationStart, searchEnd)
+        val kdoc = CommentScanner.scan(header).firstOrNull()?.takeIf { it.kind == CommentKind.KDOC && it.startOffset == 0 } ?: return false
+        var inTag = false
+        for (line in header.substring(3, kdoc.endOffset - 2).lines()) {
+            val content = line.trim().removePrefix("*").trim()
+            val tag = if (content.startsWith("@")) TAG_LINE.matchEntire(content) else null
+            if (tag != null) {
+                val (kind, subject, rest) = tag.destructured
+                inTag = kind in tags && subject == name
+                if (inTag && rest.isNotBlank()) return true
+            } else if (inTag && content.isNotEmpty()) {
+                return true
+            }
+        }
         return false
+    }
+
+    /** The comment lines of [lines] that run up to [last] without a break, first to last. */
+    private fun commentLinesEndingAt(lines: List<String>, last: Int): IntRange {
+        var first = last
+        while (first > 0 && isCommentLine(lines[first - 1])) first--
+        return first..last
     }
 
     /** The brace or parenthesis that closes a multi-line declaration at the group's level. */

@@ -19,6 +19,7 @@ import org.jetbrains.kotlin.fir.declarations.FirConstructor
 import org.jetbrains.kotlin.fir.declarations.FirFile
 import org.jetbrains.kotlin.fir.declarations.FirFunction
 import org.jetbrains.kotlin.fir.declarations.FirNamedFunction
+import org.jetbrains.kotlin.fir.expressions.FirAnnotation
 import org.jetbrains.kotlin.fir.visitors.FirVisitorVoid
 import org.jetbrains.kotlin.text
 
@@ -43,6 +44,13 @@ import org.jetbrains.kotlin.text
  * parameter, whose annotations and modifiers belong to it. Any other comment on such a
  * parameter, and KDoc on any other parameter, is reported.
  *
+ * The reason of a suppression on a parameter is the other exception: a comment that suppressReason
+ * takes as the written reason of a `@Suppress` on one of the list's parameters, on the
+ * annotation's line or right above it ([SuppressReasonChecker.reasonLines]), while that rule is
+ * on. Otherwise the two rules could not both be satisfied short of moving the suppression to the
+ * whole function. The tag of the parameter in the KDoc, which suppressReason takes as well, keeps
+ * the reason out of the list altogether.
+ *
  * Comments are not part of FIR, so the file text is scanned for them and each is matched
  * against the parameter lists of the file's declared functions, constructors (the primary one
  * included), and anonymous functions written with `fun`. Lambda parameters are left alone, and
@@ -62,15 +70,22 @@ object ParameterCommentChecker : FirFileChecker(MppCheckerKind.Common) {
         val lists = collector.ranges
         if (lists.isEmpty()) return
         val anchor = CommentRangeAnchor(source, text, comments)
+        val newlines by lazy { text.indices.filter { text[it] == '\n' } }
+        fun lineOf(offset: Int): Int = newlines.binarySearch(offset).let { if (it >= 0) it else -it - 1 }
+        val reasons = HashMap<ParameterList, List<IntRange>>()
         for (comment in comments) {
             val list = lists.firstOrNull { comment.startOffset >= it.first && comment.endOffset <= it.last } ?: continue
             if (comment.kind == CommentKind.KDOC && collector.documentsProperty(comment)) continue
+            val lines = lineOf(comment.startOffset)..lineOf(comment.endOffset - 1)
+            val reasonLines = reasons.getOrPut(list) { SuppressReasonChecker.reasonLines(list.annotations, text) }
+            if (reasonLines.any { it.first <= lines.last && lines.first <= it.last }) continue
             val range = anchor.elementFor(comment.startOffset, comment.endOffset) ?: continue
             reportKotrail(range, KotrailDiagnostics.COMMENT_IN_PARAMETER_LIST, list.name)
         }
     }
 
-    private class ParameterList(val name: String, val first: Int, val last: Int)
+    /** A parameter list from its `(` at [first] to past its `)` at [last], with the annotations written on its parameters. */
+    private class ParameterList(val name: String, val first: Int, val last: Int, val annotations: List<FirAnnotation>)
 
     /**
      * The character ranges of every declared function's parameter list, with the function's name
@@ -121,7 +136,10 @@ object ParameterCommentChecker : FirFileChecker(MppCheckerKind.Common) {
             if (parameters.isEmpty()) return
             val open = openingParenthesisBefore(parameters.first().startOffset) ?: return
             val close = closingParenthesisAfter(parameters.last().endOffset) ?: return
-            ranges += ParameterList(name, open, close + 1)
+            val annotations = function.valueParameters
+                .flatMap { parameter -> parameter.annotations + parameter.correspondingProperty?.annotations.orEmpty() }
+                .distinctBy { it.source?.startOffset }
+            ranges += ParameterList(name, open, close + 1, annotations)
             for (parameter in function.valueParameters) {
                 if (parameter.correspondingProperty == null) continue
                 val parameterSource = parameter.source?.takeUnless { it.kind is KtFakeSourceElementKind } ?: continue
