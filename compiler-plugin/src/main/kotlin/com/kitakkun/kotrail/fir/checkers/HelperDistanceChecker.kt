@@ -26,16 +26,8 @@ import org.jetbrains.kotlin.fir.declarations.FirNamedFunction
 import org.jetbrains.kotlin.fir.declarations.FirProperty
 import org.jetbrains.kotlin.fir.declarations.FirRegularClass
 import org.jetbrains.kotlin.fir.declarations.utils.isCompanion
-import org.jetbrains.kotlin.fir.declarations.utils.isConst
 import org.jetbrains.kotlin.fir.declarations.utils.isOverride
 import org.jetbrains.kotlin.fir.declarations.utils.visibility
-import org.jetbrains.kotlin.fir.expressions.FirExpression
-import org.jetbrains.kotlin.fir.expressions.FirFunctionCall
-import org.jetbrains.kotlin.fir.expressions.FirLiteralExpression
-import org.jetbrains.kotlin.fir.expressions.FirPropertyAccessExpression
-import org.jetbrains.kotlin.fir.expressions.FirStringConcatenationCall
-import org.jetbrains.kotlin.fir.references.toResolvedCallableSymbol
-import org.jetbrains.kotlin.fir.symbols.impl.FirPropertySymbol
 import org.jetbrains.kotlin.fir.types.classId
 import org.jetbrains.kotlin.fir.types.coneTypeOrNull
 import org.jetbrains.kotlin.name.ClassId
@@ -70,10 +62,9 @@ import org.jetbrains.kotlin.text
  * objects at any nesting, and every class of the file, whose "body" is its header (through the
  * primary constructor) and its `init` blocks: a constructor call leads there. Every one also
  * carries the class that declares it, whether it is a companion object or any `object`, and
- * whether it is private. A property also carries whether it is a constant (a `const val`, or a
- * `val` initialized with a literal, arithmetic over literals and `const` properties, or a single
- * call on such a receiver, `16.dp`), and a function the lines of the same-file class it
- * returns, if any: both exempt the helper.
+ * whether it is private. A property also carries whether it is a constant ([ConstantValues]: a
+ * `const val`, or a `val` built only from constants, `16.dp` or a table of enum entries), and a
+ * function the lines of the same-file class it returns, if any: both exempt the helper.
  */
 internal object HelperDistanceChecker {
     /** The model of [file] with the sites of its members, or `null` when the file's text is not at hand. */
@@ -259,7 +250,7 @@ internal object HelperDistanceChecker {
             members += HelperDistance.Member(
                 property.symbol, listOf(lines.of(source)), if (fromParameter) emptySet() else uses.of(property),
                 HelperDistance.Kind.PROPERTY, enclosing.lastOrNull()?.symbol?.classId, companionOf = null, isObject = false,
-                isPrivate = property.visibility == Visibilities.Private, isConstant = !fromParameter && property.isConstant(), builds = null,
+                isPrivate = property.visibility == Visibilities.Private, isConstant = !fromParameter && ConstantValues.isConstant(property), builds = null,
             )
             if (!fromParameter) sites[property.symbol] = Site(property, enclosing, readsAsCode = property.hasAccessorBody())
         }
@@ -280,28 +271,6 @@ internal object HelperDistanceChecker {
                 isPrivate = klass.visibility == Visibilities.Private,
                 isConstant = false, builds = null,
             )
-        }
-
-        /** A `const val`, or a `val` without accessors or a delegate whose initializer is a constant expression. */
-        private fun FirProperty.isConstant(): Boolean {
-            if (isConst) return true
-            if (isVar || delegate != null || getter?.source.isReal()) return false
-            return initializer?.isConstantExpression() == true
-        }
-
-        /**
-         * A literal, a string template over constants, a `const` property, or a call or property
-         * access on a constant receiver whose arguments are constants: `1 + 2`, `30 * 1000`,
-         * `16.dp`, `"a" + "b"`.
-         */
-        private fun FirExpression.isConstantExpression(): Boolean = when (this) {
-            is FirLiteralExpression -> true
-            is FirStringConcatenationCall -> argumentList.arguments.all { it.isConstantExpression() }
-            is FirFunctionCall -> explicitReceiver?.isConstantExpression() == true && argumentList.arguments.all { it.isConstantExpression() }
-            is FirPropertyAccessExpression ->
-                (calleeReference.toResolvedCallableSymbol() as? FirPropertySymbol)?.isConst == true ||
-                    explicitReceiver?.isConstantExpression() == true
-            else -> false
         }
 
         private fun FirProperty.hasAccessorBody(): Boolean =

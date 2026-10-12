@@ -169,9 +169,13 @@ member in source order at the distance of its member nearest the caller.
 - The helper is a member of an `object` or a companion object, or a property of a class: those
   are constants and entry points a reader looks up by name, and fields laid out at the top by
   convention, not helpers whose place is a choice.
-- The helper is a constant: a `const val`, or a `val` initialized with a literal, arithmetic
-  over literals and `const` properties, or a single call on such a receiver (`16.dp`,
-  `30 * 1000`). A reader looks a constant up by name wherever it sits.
+- The helper is a constant: a `const val`, or a `val` without accessors or a delegate built only
+  from constants. Those are literals and `const` references, enum entries, `to` pairs of them, the
+  stdlib's read-only collection and array factories over them (`listOf`, `setOf`, `mapOf`,
+  `listOfNotNull`, `arrayOf`, the primitive `*ArrayOf`, `emptyList` and their kin), and a call
+  or property access on a constant that is not a table (`16.dp`, `30 * 1000`,
+  `500.milliseconds`). A reader looks a constant, a table of them included, up by name wherever
+  it sits; a call on a table (`listOf(1, 2).shuffled()`) or a mutable collection is not one.
 - The helper is a factory: a function returning a class of the same file declared within 30
   lines of it, before or after. It is placed by the type it builds, not by its caller.
 - The caller is a class header or `init` block, or a property initializer: those are not code a
@@ -304,6 +308,8 @@ both, so only the tail is reported.
 - `compiler-tests/testData/diagnostics/narrativeOrderDistance.kt`, with its messages in
   `narrativeOrderDistance.diag.txt`: the distance check, the class-member case and the
   extension left alone.
+- `compiler-tests/testData/diagnostics/narrativeOrderConstants.kt`: the constants the distance
+  check leaves alone, tables among them, and values that are not constants.
 - `compiler-tests/testData/diagnostics/narrativeOrderSuppressed.kt`: suppressions by the base name
   at a moved severity.
 - `compiler-tests/testData/diagnostics/narrativeOrderFixes.kt`, with the fixes it records in

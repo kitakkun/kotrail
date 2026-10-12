@@ -40,7 +40,7 @@ fun describe(value: Int): String {
 // private top-level val written right after it for the same caller, one run of two.
 private fun <!KOTRAIL_HELPER_FAR_FROM_CALLER!>parseHeader<!>(bytes: ByteArray): Int = bytes.size
 
-private val DEFAULTS = listOf(1, 2, 3)
+private val DEFAULTS = mutableListOf(1, 2, 3)
 
 // Not reported: a factory placed by the type it returns, right above it.
 private fun newLoader(): Loader = Loader()
