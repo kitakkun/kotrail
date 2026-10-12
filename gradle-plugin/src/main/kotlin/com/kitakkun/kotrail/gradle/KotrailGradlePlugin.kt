@@ -1,6 +1,7 @@
 package com.kitakkun.kotrail.gradle
 
 import org.gradle.api.Action
+import org.gradle.api.GradleException
 import org.gradle.api.Project
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.file.Directory
@@ -40,8 +41,20 @@ class KotrailGradlePlugin : KotlinCompilerPluginSupportPlugin {
     private lateinit var unloadableRecords: UnloadableRecords
     private lateinit var publishing: Provider<Boolean>
 
+    /**
+     * The `kotrail.severity` Gradle property, for moving a project onto Kotrail, or null when the
+     * build is not given it. Every compilation gets it as `severityOverride`, the severity of every
+     * rule whatever the configuration files say, so that at `warning` the findings of a module no
+     * longer stop the modules that depend on it from compiling and reporting theirs. A plain
+     * option, so an input of the compile task: setting or changing it compiles again. Read through
+     * the provider when the plugin is applied, which makes it an input of the configuration cache
+     * too, and checked there, so that a typo fails the configuration rather than a compilation.
+     */
+    private var severityOverride: String? = null
+
     override fun apply(target: Project) {
         project = target
+        severityOverride = target.providers.gradleProperty(SEVERITY_PROPERTY).orNull?.let(::checkedSeverityOverride)
         extension = target.extensions.create(EXTENSION_NAME, KotrailExtension::class.java).apply {
             enabled.convention(true)
             annotations.convention(true)
@@ -259,11 +272,23 @@ class KotrailGradlePlugin : KotlinCompilerPluginSupportPlugin {
         configFilesFor(compilationName).forEach {
             options += FilesSubpluginOption("configFile", listOf(it), FilesOptionKind.INTERNAL)
         }
+        severityOverride?.let {
+            options += SubpluginOption(SEVERITY_OVERRIDE_OPTION, it)
+        }
         return options
     }
 
     private fun configFilesFor(compilationName: String): List<File> =
         specsFor(compilationName).filter { it.configFile.isPresent }.map { it.configFile.get().asFile }
+
+    /** [value], the `kotrail.severity` property, when it is one of [SEVERITY_VALUES]; fails the configuration otherwise. */
+    private fun checkedSeverityOverride(value: String): String {
+        if (value in SEVERITY_VALUES) return value
+        throw GradleException(
+            "Kotrail: the Gradle property $SEVERITY_PROPERTY must be ${SEVERITY_VALUES.joinToString(" or ")}, got '$value'. " +
+                "It sets the severity of every Kotrail rule for this build; leave it out to keep the severities of kotrail.yaml.",
+        )
+    }
 
     /**
      * The artifact version, pairing the Kotlin version the project applies with the Kotrail
@@ -450,6 +475,9 @@ class KotrailGradlePlugin : KotlinCompilerPluginSupportPlugin {
         const val COMPILER_PLUGIN_ARTIFACT = "kotrail-compiler-plugin"
         const val ANNOTATIONS_ARTIFACT = "kotrail-annotations"
         const val COMPILER_PLUGIN_VERSION_PROPERTY = "kotrail.compilerPluginVersion"
+        const val SEVERITY_PROPERTY = "kotrail.severity"
+        const val SEVERITY_OVERRIDE_OPTION = "severityOverride"
+        val SEVERITY_VALUES = listOf("warning", "error")
     }
 }
 

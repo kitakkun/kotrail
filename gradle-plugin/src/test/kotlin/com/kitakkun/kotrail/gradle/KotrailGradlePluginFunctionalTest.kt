@@ -399,6 +399,57 @@ class KotrailGradlePluginFunctionalTest {
     }
 
     @Test
+    fun `kotrail severity warning lets every module compile, report and record its fixes, and leaving it out restores the errors`() {
+        writeLibAndApp()
+
+        val blocked = runBuild("build", "--configuration-cache", expectFailure = true)
+        assertEquals(TaskOutcome.FAILED, blocked.task(":lib:compileKotlin")?.outcome, blocked.output)
+        assertNull(blocked.task(":app:compileKotlin"), blocked.output)
+
+        val migrating = runBuild("build", "-Pkotrail.severity=warning", "--configuration-cache")
+        assertEquals(TaskOutcome.SUCCESS, migrating.task(":lib:compileKotlin")?.outcome, migrating.output)
+        assertEquals(TaskOutcome.SUCCESS, migrating.task(":app:compileKotlin")?.outcome, migrating.output)
+        val warnings = migrating.output.lines().filter { it.startsWith("w: ") && "KOTRAIL_PREFER_EXPRESSION_BODY" in it }
+        assertTrue(warnings.any { "lib/src/main/kotlin/Totals.kt" in it }, migrating.output)
+        assertTrue(warnings.any { "app/src/main/kotlin/Report.kt" in it }, migrating.output)
+        assertFalse(migrating.output.lines().any { it.startsWith("e: ") }, migrating.output)
+        assertFalse(migrating.output.contains("Configuration cache problems"), migrating.output)
+
+        val reused = runBuildWithoutRefresh("build", "-Pkotrail.severity=warning", "--configuration-cache", expectFailure = false)
+        assertTrue(reused.output.contains("Reusing configuration cache."), reused.output)
+        assertEquals(TaskOutcome.UP_TO_DATE, reused.task(":app:compileKotlin")?.outcome, reused.output)
+
+        val dropped = runBuildWithoutRefresh("build", "--configuration-cache", expectFailure = true)
+        assertTrue(dropped.output.contains("Gradle property 'kotrail.severity' has changed"), dropped.output)
+        assertEquals(TaskOutcome.FAILED, dropped.task(":lib:compileKotlin")?.outcome, dropped.output)
+        assertTrue(dropped.output.lines().any { it.startsWith("e: ") && "lib/src/main/kotlin/Totals.kt" in it }, dropped.output)
+
+        val fixed = runBuild("kotrailFix")
+        assertEquals(TaskOutcome.SUCCESS, fixed.task(":lib:kotrailFix")?.outcome, fixed.output)
+        assertEquals(TaskOutcome.SUCCESS, fixed.task(":app:kotrailFix")?.outcome, fixed.output)
+        val totals = File(projectDir, "lib/src/main/kotlin/Totals.kt").readText()
+        assertTrue(totals.contains("fun total(items: List<Int>): Int = items.sum()"), totals)
+        val report = File(projectDir, "app/src/main/kotlin/Report.kt").readText()
+        assertTrue(report.contains("fun doubledTotal(items: List<Int>): Int = total(items) * 2"), report)
+
+        val done = runBuild("build", "--configuration-cache")
+        assertEquals(TaskOutcome.SUCCESS, done.task(":app:compileKotlin")?.outcome, done.output)
+        assertFalse(done.output.contains("[Kotrail]"), done.output)
+    }
+
+    @Test
+    fun `an invalid kotrail severity fails the configuration with the values it takes`() {
+        writeLibAndApp()
+
+        val result = runBuild("help", "-Pkotrail.severity=quiet", expectFailure = true)
+
+        assertTrue(
+            result.output.contains("Kotrail: the Gradle property kotrail.severity must be warning or error, got 'quiet'."),
+            result.output,
+        )
+    }
+
+    @Test
     fun `kotrailFix imports the library class a type-qualified reference names`() {
         writeSettings(include = listOf("graphics"))
         writeFile("kotrail.yaml", "severity: warning\n")
@@ -2056,6 +2107,50 @@ class KotrailGradlePluginFunctionalTest {
         writeFile("plugin/src/main/kotlin/Buffers.kt", "object Buffers {\n    val currentBuilder: ThreadLocal<StringBuilder> = ThreadLocal()\n}\n")
     }
 
+    /**
+     * Two Kotlin/JVM projects, `:app` depending on `:lib`, each with a preferExpressionBody finding,
+     * which kotrail.yaml pins at error by default and for the rule, and `:app` once more in the file
+     * of its `compilation("main") { }`.
+     */
+    private fun writeLibAndApp() {
+        writeSettings(include = listOf("lib", "app"))
+        writeFile(
+            "build.gradle.kts",
+            """
+            plugins {
+                kotlin("jvm") version "$kotlinVersion" apply false
+                id("com.kitakkun.kotrail") apply false
+            }
+            """.trimIndent(),
+        )
+        val common = """
+            plugins {
+                kotlin("jvm")
+                id("com.kitakkun.kotrail")
+            }
+
+            repositories {
+                maven { url = uri("$repository") }
+                mavenCentral()
+            }
+
+            kotlin {
+                jvmToolchain(21)
+            }
+        """.trimIndent()
+        writeFile("kotrail.yaml", "severity: error\nrules:\n  preferExpressionBody:\n    severity: error\n")
+        writeFile("lib/build.gradle.kts", "$common\n\nkotrail {\n    configFile = rootProject.file(\"kotrail.yaml\")\n}\n")
+        writeFile(
+            "app/build.gradle.kts",
+            "$common\n\ndependencies {\n    implementation(project(\":lib\"))\n}\n\n" +
+                "kotrail {\n    configFile = rootProject.file(\"kotrail.yaml\")\n" +
+                "    compilation(\"main\") {\n        configFile = file(\"kotrail-main.yaml\")\n    }\n}\n",
+        )
+        writeFile("app/kotrail-main.yaml", "rules:\n  preferExpressionBody: error\n")
+        writeFile("lib/src/main/kotlin/Totals.kt", "fun total(items: List<Int>): Int {\n    return items.sum()\n}\n")
+        writeFile("app/src/main/kotlin/Report.kt", "fun doubledTotal(items: List<Int>): Int {\n    return total(items) * 2\n}\n")
+    }
+
     /** Neither the Gradle module metadata nor the POM of anything published to [repo] names Kotrail, in any case. */
     private fun assertNoKotrailInMetadata(repo: File) {
         val metadata = repo.walkTopDown().filter { it.isFile && (it.extension == "module" || it.extension == "pom") }.toList()
@@ -2189,6 +2284,15 @@ class KotrailGradlePluginFunctionalTest {
             // The artifacts under test are republished under the same snapshot version on every
             // build, so Gradle's cached metadata would otherwise resolve a previous run's JAR.
             .withArguments(*arguments, "--refresh-dependencies")
+            .forwardOutput()
+        return if (expectFailure) runner.buildAndFail() else runner.build()
+    }
+
+    /** [runBuild] without `--refresh-dependencies`, under which Gradle reuses no configuration cache entry. */
+    private fun runBuildWithoutRefresh(vararg arguments: String, expectFailure: Boolean): BuildResult {
+        val runner = GradleRunner.create()
+            .withProjectDir(projectDir)
+            .withArguments(*arguments)
             .forwardOutput()
         return if (expectFailure) runner.buildAndFail() else runner.build()
     }
