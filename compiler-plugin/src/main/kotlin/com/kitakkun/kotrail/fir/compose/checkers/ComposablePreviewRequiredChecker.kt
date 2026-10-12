@@ -4,6 +4,7 @@ package com.kitakkun.kotrail.fir.compose.checkers
 
 import com.kitakkun.kotrail.KotrailRule
 import com.kitakkun.kotrail.PreviewScope
+import com.kitakkun.kotrail.fir.DiagnosticIds
 import com.kitakkun.kotrail.fir.KotrailDiagnostics
 import com.kitakkun.kotrail.fir.compose.ComposeNames
 import com.kitakkun.kotrail.fir.compose.emitsUi
@@ -63,7 +64,9 @@ import org.jetbrains.kotlin.name.CallableId
  *
  * As a file checker this runs with the file's checker context, so a `@Suppress` on the composable
  * itself or on a class around it is not in `suppressedDiagnostics`; those are read here from the
- * declarations directly, the way the compiler reads them for its own diagnostics.
+ * declarations directly, the way the compiler reads them for its own diagnostics, and matched as
+ * [com.kitakkun.kotrail.fir.reportKotrail] matches the ones in the context: by the base name or
+ * the name at the severity in effect, or by an id renamed since.
  */
 object ComposablePreviewRequiredChecker : FirFileChecker(MppCheckerKind.Common) {
     context(context: CheckerContext, reporter: DiagnosticReporter)
@@ -86,11 +89,12 @@ object ComposablePreviewRequiredChecker : FirFileChecker(MppCheckerKind.Common) 
 
         val diagnostic = KotrailDiagnostics.COMPOSABLE_WITHOUT_PREVIEW
         val severity = config.severity(diagnostic.rule)
+        val names = listOf(diagnostic.baseName, diagnostic.at(severity).name)
         for ((function, enclosing, suppressed) in functions) {
             if (!function.needsPreview(session, config.compose.previewRequireFor)) continue
             if (!function.symbol.emitsUi(session)) continue
             if (function.symbol.callableId in previewed) continue
-            if (diagnostic.baseName in suppressed || severity.suppressAllName in suppressed) continue
+            if (DiagnosticIds.suppresses(suppressed, names) || severity.suppressAllName in suppressed) continue
             val source = function.source ?: continue
             if (source.kind is KtFakeSourceElementKind) continue
             reportingAt(enclosing + function) { reportKotrail(source, diagnostic, function.name.asString()) }

@@ -26,6 +26,13 @@ internal object DiagnosticIds {
         return (newest + suffix).takeIf { it in current } ?: newest
     }
 
+    /**
+     * Whether [suppressed], the ids of `@Suppress` annotations in upper case as the compiler reads
+     * them, names one of [names] or an old id that was renamed to one of them.
+     */
+    fun suppresses(suppressed: Collection<String>, names: List<String>): Boolean =
+        suppressed.any { it in names || renamedTo(it) in names }
+
     /** Whether [id] names a diagnostic that was removed, with or without a severity suffix, by its last id or an earlier one. */
     fun isRemoved(id: String): Boolean = newestName(withoutSuffix(id).first) in KotrailDiagnostics.REMOVED
 

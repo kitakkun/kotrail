@@ -65,6 +65,17 @@ class DiagnosticIdsTest {
     }
 
     @Test
+    fun `a suppression names a diagnostic by any of its names, or by an id renamed to one`() {
+        val names = listOf("KOTRAIL_MUTATED_OUTSIDE_OWNER", "KOTRAIL_MUTATED_OUTSIDE_OWNER_WARNING")
+        assertTrue(DiagnosticIds.suppresses(setOf("KOTRAIL_MUTATED_OUTSIDE_OWNER"), names))
+        assertTrue(DiagnosticIds.suppresses(setOf("DEPRECATION", "KOTRAIL_MUTATED_OUTSIDE_OWNER_WARNING"), names))
+        assertTrue(DiagnosticIds.suppresses(setOf("KOTRAIL_STATE_WRITTEN_OUTSIDE_OWNER"), names))
+        assertTrue(DiagnosticIds.suppresses(setOf("KOTRAIL_STATE_WRITTEN_OUTSIDE_OWNER_WARNING"), names))
+        assertFalse(DiagnosticIds.suppresses(setOf("KOTRAIL_STATE_WRITTEN_OUTSIDE_OWNER_WARNING"), listOf("KOTRAIL_MUTATED_OUTSIDE_OWNER")))
+        assertFalse(DiagnosticIds.suppresses(setOf("KOTRAIL_IMPLICIT_RECEIVER_FROM_OUTER_SCOPE", "KOTRAIL_FIRE_AND_FORGET_LAUNCH"), names))
+    }
+
+    @Test
     fun `a misspelled id is close to the id it meant`() {
         assertEquals(listOf("KOTRAIL_MUTATED_OUTSIDE_OWNER"), DiagnosticIds.closeTo("KOTRAIL_MUTATED_OUTSIDE_OWNR"))
         assertEquals(listOf("KOTRAIL_FILE_TOO_LONG"), DiagnosticIds.closeTo("KOTRAIL_FILE_TOO_LOGN"))

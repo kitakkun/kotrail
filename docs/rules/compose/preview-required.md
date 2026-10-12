@@ -76,4 +76,6 @@ functions, gathers the resolved callees of every preview body, and reports the c
 are not among them. Previews in other source sets or modules are deliberately not considered.
 Because a file checker runs with the file's context, `@Suppress` on a composable or on a class
 around it is read from the declarations themselves (through the compiler's own
-`getDiagnosticsSuppressedForContainer`) rather than from the context.
+`getDiagnosticsSuppressedForContainer`) rather than from the context, and matched as any other
+suppression is: by the base name or the name at the severity in effect, or by an id the
+diagnostic had before a rename.

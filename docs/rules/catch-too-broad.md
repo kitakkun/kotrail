@@ -236,7 +236,9 @@ clause, and the message does not mention one:
   where a failure belongs at the top of a coroutine, a listener or a thread.
 - The catch parameter carries the suppression: `catch (@Suppress("KOTRAIL_CATCH_TOO_BROAD") e: Exception)`
   names exactly one clause, where `@Suppress` on the enclosing function or `try` would cover every
-  clause in it.
+  clause in it. Its ids are read as anywhere else: in any case, by the base name or the name at
+  the severity in effect (`KOTRAIL_CATCH_TOO_BROAD_WARNING` only while the rule is a warning), or
+  by an id the diagnostic had before a rename.
 - The location matches the rule's `exclude` predicate. A project's error boundaries that are
   not [failure boundaries](#failure-boundaries) (a request handler, a plugin host) are
   declared there, not by weakening the rule:

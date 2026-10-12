@@ -1,6 +1,7 @@
 package com.kitakkun.kotrail.fir.checkers
 
 import com.kitakkun.kotrail.KotrailRule
+import com.kitakkun.kotrail.fir.DiagnosticIds
 import com.kitakkun.kotrail.fir.KotrailDiagnostics
 import com.kitakkun.kotrail.fir.errors.caughtTypeNames
 import com.kitakkun.kotrail.fir.errors.failureBoundary
@@ -130,15 +131,19 @@ object CatchTooBroadChecker : FirTryExpressionChecker(MppCheckerKind.Common) {
         return session.recordsFailureService.recordsFailure(callee)
     }
 
+    /**
+     * Whether a `@Suppress` on the catch parameter names the diagnostic as one anywhere else would
+     * ([reportKotrail]): by its base name or its name at the severity in effect, in any case, or by
+     * an id renamed since.
+     */
     private fun FirCatch.parameterSuppresses(session: FirSession): Boolean {
         val suppress = parameter.symbol.resolvedAnnotationsWithArguments
             .firstOrNull { it.toAnnotationClassId(session) == StandardClassIds.Annotations.Suppress } ?: return false
         val argument = suppress.findArgumentByName(Name.identifier("names"), returnFirstWhenNotFound = true) ?: return false
         val elements = (argument as? FirVarargArgumentsExpression)?.arguments ?: listOf(argument)
-        return elements.any { element ->
-            val value = (element.unwrapArgument() as? FirLiteralExpression)?.value as? String
-            value != null && value.startsWith(KotrailDiagnostics.CATCH_TOO_BROAD.baseName)
-        }
+        val ids = elements.mapNotNull { element -> ((element.unwrapArgument() as? FirLiteralExpression)?.value as? String)?.uppercase() }
+        val diagnostic = KotrailDiagnostics.CATCH_TOO_BROAD
+        return DiagnosticIds.suppresses(ids, listOf(diagnostic.baseName, diagnostic.at(session.kotrailConfig.severity(diagnostic.rule)).name))
     }
 
     /**

@@ -158,8 +158,7 @@ private fun shouldReport(names: List<String>, rule: KotrailRule): Boolean =
 
 /** Whether a `@Suppress` here names one of [names], or an id that was renamed to one of them. */
 context(context: CheckerContext)
-private fun isSuppressed(names: List<String>): Boolean =
-    context.suppressedDiagnostics.any { it in names || DiagnosticIds.renamedTo(it) in names }
+private fun isSuppressed(names: List<String>): Boolean = DiagnosticIds.suppresses(context.suppressedDiagnostics, names)
 
 /**
  * Whether the current site is generated code, by the file's path (`generated.paths`) or by an
