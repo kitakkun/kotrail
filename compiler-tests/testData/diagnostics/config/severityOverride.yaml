@@ -1,0 +1,4 @@
+severity: error
+rules:
+  noPassThroughReturn:
+    severity: error

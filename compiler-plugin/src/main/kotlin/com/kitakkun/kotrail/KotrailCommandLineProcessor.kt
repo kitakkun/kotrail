@@ -9,6 +9,7 @@ import org.jetbrains.kotlin.compiler.plugin.CliOptionProcessingException
 import org.jetbrains.kotlin.compiler.plugin.CommandLineProcessor
 import org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi
 import org.jetbrains.kotlin.config.CompilerConfiguration
+import org.jetbrains.kotlin.diagnostics.Severity
 
 /**
  * The plugin's command line: `configFile` (repeatable) and one option per path in the
@@ -145,6 +146,15 @@ class KotrailCommandLineProcessor : CommandLineProcessor {
         required = false,
     )
 
+    private val severityOverrideOption = CliOption(
+        optionName = "severityOverride",
+        valueDescription = "<warning|error>",
+        description = "The severity of every rule, over the configuration files and the other options, rules that set " +
+            "their own included; a rule that is off stays off. At warning, a project being moved onto Kotrail compiles " +
+            "every module and sees every finding",
+        required = false,
+    )
+
     private val treeOptions: List<CliOption> = KotrailConfig.OPTION_NAMES.map { (name, kind) ->
         val isRuleShorthand = name.startsWith("rules.") && ConfigSchema.ruleByKey(name.removePrefix("rules.")) != null
         val value = when {
@@ -167,7 +177,7 @@ class KotrailCommandLineProcessor : CommandLineProcessor {
     }
 
     override val pluginId: String = KotrailNames.PLUGIN_ID
-    override val pluginOptions: Collection<CliOption> = listOf(configFileOption, fixesDirOption, fixesTaskOutputDirOption, composablesDirOption, complexityDirOption, associatedComposablesDirOption, unloadableDirOption, bundledUnloadableDirOption, rootDirOption, inferredMetadataOption, icMetadataOption, factsOutOption, factsOption, ownFactsOption, factsHashOption) + treeOptions
+    override val pluginOptions: Collection<CliOption> = listOf(configFileOption, fixesDirOption, fixesTaskOutputDirOption, composablesDirOption, complexityDirOption, associatedComposablesDirOption, unloadableDirOption, bundledUnloadableDirOption, rootDirOption, inferredMetadataOption, icMetadataOption, factsOutOption, factsOption, ownFactsOption, factsHashOption, severityOverrideOption) + treeOptions
 
     override fun processOption(option: AbstractCliOption, value: String, configuration: CompilerConfiguration) {
         val name = option.optionName
@@ -193,6 +203,14 @@ class KotrailCommandLineProcessor : CommandLineProcessor {
             name == factsOption.optionName -> value.split(',').map { it.trim() }.filter { it.isNotEmpty() }
                 .forEach { configuration.add(KotrailConfigurationKeys.FACTS, it) }
             name == ownFactsOption.optionName -> configuration.put(KotrailConfigurationKeys.OWN_FACTS, value)
+            name == severityOverrideOption.optionName -> configuration.put(
+                KotrailConfigurationKeys.SEVERITY_OVERRIDE,
+                when (value) {
+                    "warning" -> Severity.WARNING
+                    "error" -> Severity.ERROR
+                    else -> throw CliOptionProcessingException("severityOverride must be warning or error, got '$value'")
+                },
+            )
             // Ignored on purpose: a changed digest changes the compiler arguments, so the build
             // tool does not skip the compilation.
             name == factsHashOption.optionName -> Unit

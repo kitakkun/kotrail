@@ -1,6 +1,7 @@
 package com.kitakkun.kotrail
 
 import org.jetbrains.kotlin.config.CompilerConfigurationKey
+import org.jetbrains.kotlin.diagnostics.Severity
 
 object KotrailConfigurationKeys {
     /**
@@ -67,4 +68,10 @@ object KotrailConfigurationKeys {
 
     /** Main-compilation record directories of the modules on this compilation's runtime class path. */
     val BUNDLED_UNLOADABLE_DIRS = CompilerConfigurationKey<List<String>>("bundledUnloadableDir")
+
+    /**
+     * The severity every rule is reported at, over the configuration files and [OPTIONS], rules that set
+     * their own included; unset means each rule's own. Switches are not touched.
+     */
+    val SEVERITY_OVERRIDE = CompilerConfigurationKey<Severity>("severityOverride")
 }

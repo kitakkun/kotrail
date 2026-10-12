@@ -624,7 +624,8 @@ data class KotrailTest(
  * Rule settings resolved once per compilation. Sources, in increasing precedence: built-in
  * defaults, the YAML files passed through the `configFile` option (in the order they are
  * passed, deep-merged, a later file's entries winning key by key and `~` taking a key away),
- * and individual plugin options, which are dotted paths into the same tree.
+ * and individual plugin options, which are dotted paths into the same tree. Over all of them,
+ * [severityOverride] sets the severity of every rule.
  *
  * The shape of the tree is [ConfigSchema]'s: `rules.<rule>` is a scalar shorthand (`off`,
  * `on`, `error`, `warning`) or a mapping of `enabled`, `severity`, `note`, `exclude`, and the
@@ -658,6 +659,11 @@ data class KotrailConfig(
     val facts: List<String>,
     /** The facts file the compilation wrote last time, or `null` to read none (the `ownFacts` plugin option). */
     val ownFacts: String?,
+    /**
+     * The severity of every rule, over whatever the files and the other options set, or `null` for each
+     * rule's own (the `severityOverride` plugin option). It changes no switch: a rule that is off stays off.
+     */
+    val severityOverride: Severity?,
     private val switches: Map<KotrailRule, Boolean>,
     private val severities: Map<KotrailRule, Severity>,
     private val notes: Map<KotrailRule, String>,
@@ -708,7 +714,7 @@ data class KotrailConfig(
 ) {
     fun isEnabled(rule: KotrailRule): Boolean = switches[rule] ?: rule.defaultEnabled
 
-    fun severity(rule: KotrailRule): Severity = severities[rule] ?: rule.defaultSeverity
+    fun severity(rule: KotrailRule): Severity = severityOverride ?: severities[rule] ?: rule.defaultSeverity
 
     /**
      * The project's own text for this rule, appended to the built-in message and already prefixed
@@ -1105,6 +1111,7 @@ data class KotrailConfig(
                 factsOut = configuration.get(KotrailConfigurationKeys.FACTS_OUT),
                 facts = configuration.get(KotrailConfigurationKeys.FACTS).orEmpty(),
                 ownFacts = configuration.get(KotrailConfigurationKeys.OWN_FACTS),
+                severityOverride = configuration.get(KotrailConfigurationKeys.SEVERITY_OVERRIDE),
             )
         } catch (e: ConfigException) {
             throw CliOptionProcessingException("Kotrail configuration: ${e.message}")
@@ -1369,6 +1376,7 @@ data class KotrailConfig(
                 factsOut = null,
                 facts = emptyList(),
                 ownFacts = null,
+                severityOverride = null,
                 switches = switches,
                 severities = severities,
                 notes = notes,
