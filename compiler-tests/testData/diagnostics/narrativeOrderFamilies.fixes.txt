@@ -1,0 +1,4 @@
+Module: main
+  narrativeOrderFamilies.kt
+    KOTRAIL_HELPER_BEFORE_FIRST_USE: 22:1-26:1 ""; 27:48 "\n\nprivate fun Int.toLabel(): String = \"#$this\"\n\nprivate fun Int.toCode(): String = \"c$this\""
+    KOTRAIL_HELPER_FAR_FROM_CALLER: 47:1-51:1 ""; 33:53 "\n\nprivate fun String.asTrimmed(): String = trim()\n\nprivate fun String.asUpper(): String = asTrimmed().uppercase()"

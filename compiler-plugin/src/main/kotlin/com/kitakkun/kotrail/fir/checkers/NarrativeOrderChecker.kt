@@ -76,8 +76,10 @@ object NarrativeOrderChecker : FirFileChecker(MppCheckerKind.Common) {
     /**
      * Reports, in [container], each private function above the first declaration that uses it,
      * short of an extension [settings] keep next to the class of its receiver
-     * ([Placements.keptWithReceiver]). [movedWith] gives the sources its fix moves after that user,
-     * given the function and the user, or `null` for the function alone.
+     * ([Placements.keptWithReceiver]). A family of [settings] ([Placements.familiesOf]) is one unit:
+     * reported once, on its first member, when that member is above the first declaration that
+     * uses any of them. [movedWith] gives the sources its fix moves after that user, given the
+     * function (the family's first member) and the user, or `null` for the unit alone.
      */
     context(context: CheckerContext, reporter: DiagnosticReporter)
     private fun checkOrder(
@@ -88,21 +90,27 @@ object NarrativeOrderChecker : FirFileChecker(MppCheckerKind.Common) {
     ) {
         val ordered = Placements.ordered(container.declarations)
         val kept = if (settings.keepExtensionsWithReceiver) Placements.keptWithReceiver(ordered) else emptySet()
+        val families = Placements.familiesOf(ordered, settings.families, kept)
+        val familyOf = families.flatMap { family -> family.members.map { it to family } }.toMap()
         val helpers = ordered.filterIsInstance<FirNamedFunction>().filter { it.visibility == Visibilities.Private && it.body != null && it !in kept }
         for (helper in helpers) {
+            val family = familyOf[helper]
+            if (family != null && family.members.first() !== helper) continue
+            val unit = family?.members ?: listOf(helper)
             val helperSource = helper.source ?: continue
-            val firstUser = ordered.firstOrNull { member -> member !== helper && helper.symbol in uses.of(member) } ?: continue
+            val firstUser = ordered.firstOrNull { member -> member !in unit && unit.any { it.symbol in uses.of(member) } } ?: continue
             val userSource = firstUser.source ?: continue
             if (userSource.startOffset < helperSource.startOffset) continue
             // Mutual recursion: the helper uses its first user too, and neither order tells the story.
-            if ((firstUser as? FirNamedFunction)?.symbol?.let { it in uses.of(helper) } == true) continue
+            if ((firstUser as? FirNamedFunction)?.symbol?.let { user -> unit.any { user in uses.of(it) } } == true) continue
             val site = container.enclosing + helper
             val diagnostic = KotrailDiagnostics.HELPER_BEFORE_FIRST_USE
             if (isSuppressedOn(site, diagnostic.baseName, diagnostic.rule)) continue
             val userName = (firstUser as? FirNamedFunction)?.name?.asString() ?: "the declaration below"
-            val moved = movedWith(helper.symbol, userSource) ?: listOf(helperSource)
+            val moved = movedWith(helper.symbol, userSource) ?: unit.mapNotNull { it.source }
+            val name = family?.describe() ?: "'${helper.name.asString()}'"
             reportingAt(site) {
-                reportKotrail(helperSource, diagnostic, helper.name.asString(), userName, moveAfterFix(moved, userSource, container.source))
+                reportKotrail(helperSource, diagnostic, name, userName, moveAfterFix(moved, userSource, container.source))
             }
         }
     }

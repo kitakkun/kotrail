@@ -80,8 +80,8 @@ internal object HelperDistanceChecker {
     /**
      * The sources a fix moves when it moves the declarations [keys] next to [anchor], right after
      * it or, with [before], right before it: theirs, then those of the functions that move along
-     * ([HelperDistance.movedTogether]). `null` when one of [keys] is not in [collected], as a
-     * member of a local class is not.
+     * ([HelperDistance.movedTogether]), every member of a family among them. `null` when one of
+     * [keys] is not in [collected], as a member of a local class is not.
      */
     fun movedSources(
         collected: Collector,
@@ -93,40 +93,44 @@ internal object HelperDistanceChecker {
     ): List<KtSourceElement>? {
         val moved = keys.map { collected.byKey[it] ?: return null }
         val group = HelperDistance.movedTogether(moved, collected.linesOf(anchor), before, collected.byKey, maxCallerDistance, maxHelperNoise)
-        return group.map { collected.sites[it.key]?.declaration?.source ?: return null }
+        return group.flatMap { member -> collected.unitSites(member.key).ifEmpty { return null }.map { it.declaration.source ?: return null } }
     }
 
     context(context: CheckerContext, reporter: DiagnosticReporter)
     fun check(file: FirFile, collected: Collector, settings: KotrailNarrativeOrder) {
         val members = collected.byKey
-        val found = collected.sites.mapNotNull { (key, helper) ->
-            if (helper.declaration.isOverride) return@mapNotNull null
-            val member = members[key] ?: return@mapNotNull null
+        val found = members.mapNotNull { (key, member) ->
+            val unit = collected.unitSites(key).ifEmpty { return@mapNotNull null }
+            if (unit.any { it.declaration.isOverride }) return@mapNotNull null
             val far = HelperDistance.farFromCaller(member, members, settings.maxCallerDistance, settings.maxHelperNoise) ?: return@mapNotNull null
             val caller = collected.sites[far.caller.key]?.takeIf { it.readsAsCode } ?: return@mapNotNull null
-            if (helper.isTopLevelExtension() && caller.enclosing.isNotEmpty()) return@mapNotNull null
-            FarSite(helper, member, far, caller)
+            if (unit.all { it.isTopLevelExtension() } && caller.enclosing.isNotEmpty()) return@mapNotNull null
+            FarSite(unit.first(), member, far, caller)
         }
         for (run in runsOf(found, members)) reportRun(file, run, collected, settings)
     }
 
     /**
      * Reports [run], far helpers of one caller written one after another, once, on its first
-     * member: `'homeIcon'`, or `the run of 'homeIcon' and the 3 helpers after it`, at the
-     * distance of the member nearest the caller. The fix moves the whole run, in its order, and
-     * the functions that move along with it.
+     * member: `'homeIcon'`, `the run of 'homeIcon' and the 3 helpers after it`, or a family,
+     * `the family 'as*' of 'asTrimmed' and the helper after it`, at the distance of the member
+     * nearest the caller. The fix moves the whole run, in its order, and the functions that move
+     * along with it.
      */
     context(context: CheckerContext, reporter: DiagnosticReporter)
     private fun reportRun(file: FirFile, run: List<FarSite>, collected: Collector, settings: KotrailNarrativeOrder) {
         val first = run.first()
         val helper = first.site
         val caller = first.caller
-        val helperSources = run.map { it.site.declaration.source ?: return }
+        val helperSources = run.flatMap { far -> collected.unitSites(far.member.key).map { it.declaration.source ?: return } }
         val callerSource = caller.declaration.source ?: return
         val name = "'${helper.declaration.symbol.name.asString()}'"
-        val helpers = when (val others = run.size - 1) {
-            0 -> name
-            1 -> "the run of $name and the helper after it"
+        val family = collected.familyOf(first.member.key)
+        val others = helperSources.size - 1
+        val helpers = when {
+            run.size == 1 && family != null -> family.describe()
+            others == 0 -> name
+            others == 1 -> "the run of $name and the helper after it"
             else -> "the run of $name and the $others helpers after it"
         }
         val site = helper.enclosing + helper.declaration
@@ -135,7 +139,7 @@ internal object HelperDistanceChecker {
         if (callerClass != null && run.all { it.site.enclosing.encloses(caller.enclosing) }) {
             val className = callerClass.symbol.classId.relativeClassName.asString()
             val owner = helper.enclosing.lastOrNull()?.let { klass ->
-                ", ${if (run.size == 1) "a member" else "members"} of '${klass.symbol.classId.relativeClassName.asString()}'"
+                ", ${if (helperSources.size == 1) "a member" else "members"} of '${klass.symbol.classId.relativeClassName.asString()}'"
             }
             val destination = when {
                 first.member.kind == HelperDistance.Kind.FUNCTION ->
@@ -144,7 +148,7 @@ internal object HelperDistanceChecker {
                     "a private property of '$className', where the reader of '$callerName' finds it with the object"
                 else -> "a private property of '$className' or of its companion object, where the reader of '$callerName' finds it with the class"
             }
-            val fix = ClassMove.edits(file, collected, run.map { it.site }, caller)
+            val fix = ClassMove.edits(file, collected, run.map { it.member.key }, caller)
             report(site, helperSources.first(), KotrailDiagnostics.HELPER_OUTSIDE_CALLER_CLASS, helpers + owner.orEmpty(), "'$callerName' of '$className'", destination, fix)
             return
         }
@@ -225,12 +229,21 @@ internal object HelperDistanceChecker {
     /**
      * The members of the file's model, built from the containers that are not local, and their
      * sites. With [KotrailNarrativeOrder.keepExtensionsWithReceiver], an extension kept next to the
-     * class of its receiver ([Placements.keptWithReceiver]) is placed by it.
+     * class of its receiver ([Placements.keptWithReceiver]) is placed by it. A family of
+     * [KotrailNarrativeOrder.families] ([Placements.familiesOf]) is one member, keyed by its first
+     * function: the lines of all of them, what any of them references, and every reference to one
+     * of them a reference to it.
      */
     class Collector(val uses: DeclarationUses, text: String, settings: KotrailNarrativeOrder) {
         private val lines = LineIndex(text)
         private val members = mutableListOf<HelperDistance.Member<Any>>()
         val sites = LinkedHashMap<Any, Site>()
+
+        /** The family of each function in one, by the key of its first member. */
+        private val families = HashMap<Any, Placements.Family>()
+
+        /** The key of the family each function in one belongs to, by the function's own. */
+        private val unitKeys = HashMap<Any, Any>()
 
         private val containers = uses.containers.filter { !it.isLocal }
 
@@ -245,6 +258,11 @@ internal object HelperDistanceChecker {
                 container.owner?.let(::addClass)
                 val ordered = Placements.ordered(container.declarations)
                 val kept = if (settings.keepExtensionsWithReceiver) Placements.keptWithReceiver(ordered) else emptySet()
+                for (family in Placements.familiesOf(ordered, settings.families, kept)) {
+                    val key = family.members.first().symbol
+                    families[key] = family
+                    for (member in family.members) unitKeys[member.symbol] = key
+                }
                 for (declaration in container.declarations) {
                     when (declaration) {
                         is FirNamedFunction -> addFunction(declaration, enclosing, placedByReceiver = declaration in kept)
@@ -255,10 +273,33 @@ internal object HelperDistanceChecker {
             }
         }
 
-        val byKey: Map<Any, HelperDistance.Member<Any>> = members.associateBy { it.key }
+        val byKey: Map<Any, HelperDistance.Member<Any>> = units()
 
         /** The lines [source] spans in the file, 1-based. */
         fun linesOf(source: KtSourceElement): IntRange = lines.of(source)
+
+        /** The family whose member of the model [key] is, or `null` for a declaration in none. */
+        fun familyOf(key: Any): Placements.Family? = families[key]
+
+        /** The sites of the member of the model [key]: every function of a family, in source order; none for a class. */
+        fun unitSites(key: Any): List<Site> =
+            families[key]?.members?.mapNotNull { sites[it.symbol] } ?: listOfNotNull(sites[key])
+
+        /** [members] with each family as one member, and the references to a function of a family turned into references to the family. */
+        private fun units(): Map<Any, HelperDistance.Member<Any>> {
+            val units = LinkedHashMap<Any, HelperDistance.Member<Any>>()
+            for (member in members) {
+                val key = unitKeys[member.key] ?: member.key
+                val references = member.references.mapTo(HashSet()) { unitKeys[it] ?: it }
+                val joined = units[key]
+                units[key] = HelperDistance.Member(
+                    key, joined?.ranges.orEmpty() + member.ranges, joined?.references.orEmpty() + references, member.kind, member.owner,
+                    member.companionOf, member.isObject, member.isPrivate, member.isConstant, joined?.builds ?: member.builds,
+                    member.placedByReceiver,
+                )
+            }
+            return units
+        }
 
         /**
          * Whether [property] can move without changing the order in which the file's top-level

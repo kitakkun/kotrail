@@ -149,7 +149,12 @@ object KotrailDiagnostics : KtDiagnosticsContainer() {
     /** Arguments: the live names, the count with the limit; reported on the first statement past the budget. */
     val TOO_MANY_LIVE_VARIABLES = tunable2<KtElement, String, String>("TOO_MANY_LIVE_VARIABLES", KotrailRule.LIVE_VARIABLE_BUDGET, WHOLE)
 
-    /** Arguments: the helper's name, the first declaration that uses it; reported on a private function declared before its first user. */
+    /**
+     * Arguments: the helper, quoted (`'parseHeader'`), or a family of helpers
+     * (`the family 'as*' of 'asBoolean' and the 2 helpers after it`), and the first declaration
+     * that uses it; reported on a private function declared before its first user, and on the
+     * first member of a family declared before the first user of any of them.
+     */
     val HELPER_BEFORE_FIRST_USE = tunable2<KtNamedFunction, String, String>("HELPER_BEFORE_FIRST_USE", KotrailRule.NARRATIVE_ORDER, NAME)
 
     /**
@@ -964,7 +969,7 @@ object KotrailDiagnosticRenderers : BaseDiagnosticRendererFactory() {
         )
         map.put2(
             KotrailDiagnostics.HELPER_BEFORE_FIRST_USE,
-            "[Kotrail] ''{0}'' is declared before ''{1}'', which is the first to use it. Declare it after, so that " +
+            "[Kotrail] {0} is declared before ''{1}'', which is the first to use it. Declare it after, so that " +
                 "the file reads from the top down: the story first, the details after.",
         )
         map.put3(

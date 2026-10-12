@@ -304,7 +304,8 @@ object HelperDistance {
     /**
      * [members] as they sit once [block] is cut from its place and inserted, in its order, right
      * after the lines [anchor], or right before them when [before], blank lines aside: every other
-     * line moves up by the moved lines that were above it, and down by those inserted above it.
+     * line moves up by the moved lines that were above it, and down by those inserted above it. A
+     * moved member of several ranges, a family, lands as consecutive lines.
      */
     private fun <K> afterMove(block: List<Member<K>>, anchor: IntRange, before: Boolean, members: Map<K, Member<K>>): Map<K, Member<K>> {
         val cut = block.flatMapTo(HashSet()) { it.lines }
@@ -313,9 +314,9 @@ object HelperDistance {
         val relocated = HashMap<K, List<IntRange>>()
         var next = insertedAfter - cut.count { it <= insertedAfter } + 1
         for (member in block) {
-            val by = next - member.start
-            relocated[member.key] = member.ranges.map { (it.first + by)..(it.last + by) }
-            next += member.lines.size
+            relocated[member.key] = member.ranges.sortedBy { it.first }.map { range ->
+                (next..next + range.last - range.first).also { next += range.last - range.first + 1 }
+            }
         }
         return members.mapValues { (key, member) ->
             Member(

@@ -105,6 +105,7 @@ object ConfigSchema {
             Setting("maxCallerDistance", Kind.INT, "Lines a private helper may sit from its only caller, first line to first line, before it is reported; lines of the caller's other helpers between the two do not count. 0 switches the distance check off; the order check remains.", default = "100"),
             Setting("maxHelperNoise", Kind.INT, "Percent of the lines from the caller to the helper that belong neither to the pair nor to the declarations the caller uses, from which a helper past maxCallerDistance is reported.", default = "60"),
             Setting("keepExtensionsWithReceiver", Kind.BOOLEAN, "Whether an extension declared right after the class of its receiver in the same file, with only other extensions of that class between, keeps its place next to the type: neither the order nor the distance is reported for it, and no fix moves it.", default = "false"),
+            Setting("families", Kind.LIST, "Globs over function names (as*, to*). Private functions of one container written one after another whose names match the same glob are one unit: placed after the first use of any of them, judged as one helper, and moved as one by fixes."),
         ),
         KotrailRule.FUNCTION_LENGTH to listOf(
             Setting("maxLines", Kind.INT, "Most lines of code a function body may have; 0 for unlimited.", default = "50"),

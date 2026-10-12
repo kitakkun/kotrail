@@ -85,14 +85,16 @@ import org.jetbrains.kotlin.text
  */
 internal object ClassMove {
     /**
-     * The edits that move [run], far helpers of one kind declared outside [caller]'s class, into
-     * it, or none when the move could change what the code means.
+     * The edits that move the members of the model [keys], far helpers of one kind declared
+     * outside [caller]'s class, into it, every function of a family among them, or none when the
+     * move could change what the code means.
      */
     context(context: CheckerContext)
-    fun edits(file: FirFile, collected: HelperDistanceChecker.Collector, run: List<HelperDistanceChecker.Site>, caller: HelperDistanceChecker.Site): List<FixEdit> {
+    fun edits(file: FirFile, collected: HelperDistanceChecker.Collector, keys: List<Any>, caller: HelperDistanceChecker.Site): List<FixEdit> {
         val target = caller.enclosing.lastOrNull() ?: return emptyList()
         val callerSource = caller.declaration.source ?: return emptyList()
         val builder = FixBuilder.over(file.source) ?: return emptyList()
+        val run = keys.flatMap { collected.unitSites(it) }.ifEmpty { return emptyList() }
         val isProperty = run.first().declaration is FirProperty
         val holder = if (isProperty) holderOf(target) else null
         if (isProperty && holder == null && !canHoldNewCompanion(target)) return emptyList()
@@ -103,9 +105,9 @@ internal object ClassMove {
         val verdicts = HashMap<HelperDistanceChecker.Site, Boolean>()
         fun movable(site: HelperDistanceChecker.Site): Boolean = verdicts.getOrPut(site) { canMove(site, scope, collected) }
         if (!run.all(::movable)) return emptyList()
-        val moved = run.map { members[it.declaration.symbol] ?: return emptyList() }
-        val group = HelperDistance.movedInto(moved, members) { member -> collected.sites[member.key]?.let(::movable) == true }
-        val sources = group.map { collected.sites[it.key]?.declaration?.source ?: return emptyList() }
+        val moved = keys.map { members[it] ?: return emptyList() }
+        val group = HelperDistance.movedInto(moved, members) { member -> collected.unitSites(member.key).let { it.isNotEmpty() && it.all(::movable) } }
+        val sources = group.flatMap { member -> collected.unitSites(member.key).map { it.declaration.source ?: return emptyList() } }
         if (!isProperty) return builder.moveDeclarationsAfter(sources, callerSource)
         if (holder == null) {
             val klass = target.source ?: return emptyList()

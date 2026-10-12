@@ -5,7 +5,8 @@
 run), `KOTRAIL_HELPER_OUTSIDE_CALLER_CLASS` (error, on the helper's name)
 **Key:** `rules.narrativeOrder` (on by default)
 **Settings:** `maxCallerDistance` (default `100` lines; `0` switches the distance check off),
-`maxHelperNoise` (default `60` percent), `keepExtensionsWithReceiver` (default `false`)
+`maxHelperNoise` (default `60` percent), `keepExtensionsWithReceiver` (default `false`),
+`families` (default empty)
 **Fix:** automatic for the order (`kotrailFix` moves the function to just after its first
 caller) and for the distance when the helper and its caller share a container (it moves the
 helper, or the whole run, to just after its caller, or a property above it to just before),
@@ -312,6 +313,7 @@ receiver). A far extension whose caller is top-level too is still reported as fa
 | `maxCallerDistance` | `100` | Lines a private helper may sit from its only caller, first line to first line, before it is reported; lines of the caller's closure between the two do not count. `0` switches the distance check off; the order check remains. |
 | `maxHelperNoise` | `60` | Percent of the lines from the caller to the helper that belong neither to the pair nor to the caller's closure, from which a helper past `maxCallerDistance` is reported. |
 | `keepExtensionsWithReceiver` | `false` | Whether an extension declared right after the class of its receiver, with only other extensions of that class between, keeps its place next to the type (see [Placements kept on purpose](#placements-kept-on-purpose)). |
+| `families` | `[]` | Globs over function names (`as*`, `to*`); private functions of one container written one after another whose names match the same glob are one unit (see [Placements kept on purpose](#placements-kept-on-purpose)). |
 
 ```yaml
 rules:
@@ -319,6 +321,7 @@ rules:
     maxCallerDistance: 100
     maxHelperNoise: 60
     keepExtensionsWithReceiver: false
+    families: []
 ```
 
 Both thresholds have to hold: a long caller with its helper right after it is far by distance
@@ -347,6 +350,29 @@ private fun PermissionNode.depth(): Int = ...              // not reported, thou
 
 Neither check reports such an extension, and no fix takes it along. One with any other
 declaration between it and the class is not kept.
+
+With `families`, a list of globs over function names, private functions of one container written
+one after another, with no other declaration between, whose names match the same glob are one
+unit, a family; a function takes the first glob it matches. The readers of a JSON value, kept
+together on purpose, are one family with `families: [as*]`:
+
+```kotlin
+fun readInt(value: String): Int = value.asInt()
+
+private fun String.asBoolean(): Boolean = this == "true"   // not reported: the family's first use is readInt
+private fun String.asFloat(): Float = toFloat()
+private fun String.asInt(): Int = toInt()
+
+fun readFlag(value: String): Boolean = value.asBoolean()
+```
+
+The family is placed by the earliest use of any of its members: the order check reports it once,
+on its first member, when that one is above the first declaration that uses any of them, and its
+fix moves the family after that declaration, in its order. The distance check judges it as one
+helper, whose callers are those of all its members, uses between them aside: far from its only
+caller, it is one finding, on its first member, and the fix moves it as one; with several callers
+it has no single place and is not reported. A fix of another helper takes a family along only
+whole, when the family's callers are all in what moves.
 
 ## Fix
 
@@ -404,6 +430,9 @@ declaration between it and the class is not kept.
   check leaves alone, tables among them, and values that are not constants.
 - `compiler-tests/testData/diagnostics/narrativeOrderKeptExtensions.kt`: extensions kept next to the
   class of their receiver, and one that is not.
+- `compiler-tests/testData/diagnostics/narrativeOrderFamilies.kt`, with its fixes in
+  `narrativeOrderFamilies.fixes.txt`: families placed by the first use of any member, and
+  reported and moved as one by both checks.
 - `compiler-tests/testData/diagnostics/narrativeOrderSuppressed.kt`: suppressions by the base name
   at a moved severity.
 - `compiler-tests/testData/diagnostics/narrativeOrderFixes.kt`, with the fixes it records in

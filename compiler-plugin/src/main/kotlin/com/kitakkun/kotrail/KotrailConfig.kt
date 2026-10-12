@@ -342,6 +342,8 @@ data class KotrailNarrativeOrder(
     val maxHelperNoise: Int,
     /** Whether an extension declared right after the class of its receiver in the same file, with only other extensions of that class between, keeps its place: neither check reports it. */
     val keepExtensionsWithReceiver: Boolean,
+    /** Globs over function names; private functions of one container written one after another that match the same glob are one unit, placed, judged and moved as one. */
+    val families: List<Glob>,
 )
 
 /** Tunables for the named-condition rule. From `rules.namedCondition`. */
@@ -1579,6 +1581,7 @@ data class KotrailConfig(
                     maxCallerDistance = int(KotrailRule.NARRATIVE_ORDER, "maxCallerDistance") ?: DEFAULT_MAX_CALLER_DISTANCE,
                     maxHelperNoise = int(KotrailRule.NARRATIVE_ORDER, "maxHelperNoise") ?: DEFAULT_MAX_HELPER_NOISE,
                     keepExtensionsWithReceiver = boolean(ruleNode(KotrailRule.NARRATIVE_ORDER), "keepExtensionsWithReceiver") ?: false,
+                    families = list(KotrailRule.NARRATIVE_ORDER, "families").orEmpty().map(::Glob),
                 ),
                 noDataClassInPublicApi = KotrailNoDataClassInPublicApi(
                     scope = enumValue(KotrailRule.NO_DATA_CLASS_IN_PUBLIC_API, "scope", PublicApiScope.entries.map { it.key })?.let { PublicApiScope.fromKey(it)!! } ?: DEFAULT_NO_DATA_CLASS_SCOPE,
