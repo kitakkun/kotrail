@@ -43,8 +43,8 @@ import org.jetbrains.kotlin.text
  * left alone. When the two are siblings (both top-level, or both members of one class body), the
  * fix moves a helper below its caller right after it, the way the order check's fix does, and a
  * private top-level property above its caller right before it; a helper property whose
- * initializer reads another property of the file keeps its place, since moving it would change
- * the order in which the two are initialized. A far run of helpers with the same caller, written
+ * initializer or delegate reads another top-level property of the file keeps its place, since
+ * moving it would change the order in which the two are initialized. A far run of helpers with the same caller, written
  * one after another, is reported once, on its first member, and its fix moves the whole run as
  * a block. Either fix takes along the private functions that only the moved helpers call, when
  * the move would leave them above their caller or apart from it, with unrelated code between
@@ -144,7 +144,7 @@ internal object HelperDistanceChecker {
             movedSources(collected, run.map { it.member.key }, callerSource, first.far.above, settings.maxCallerDistance, settings.maxHelperNoise)
                 ?: helperSources
         val fix = when {
-            run.any { !it.site.isSiblingOf(caller) || !it.member.canMove(members) } -> emptyList()
+            run.any { !it.site.isSiblingOf(caller) || !it.canMove(members) } -> emptyList()
             first.far.above -> FixBuilder.over(container)?.moveDeclarationsBefore(moved(), callerSource) ?: emptyList()
             else -> FixBuilder.over(container)?.moveDeclarationsAfter(moved(), callerSource) ?: emptyList()
         }
@@ -199,9 +199,17 @@ internal object HelperDistanceChecker {
     /** Whether both are top-level, or both members of the same class body: the only case the move keeps the meaning of. */
     private fun Site.isSiblingOf(other: Site): Boolean = enclosing.lastOrNull() === other.enclosing.lastOrNull()
 
-    /** A function moves freely; a property only when its initializer reads no other property of the file, whose initialization order the move would change. */
-    private fun HelperDistance.Member<Any>.canMove(members: Map<Any, HelperDistance.Member<Any>>): Boolean =
-        kind != HelperDistance.Kind.PROPERTY || references.none { members[it]?.kind == HelperDistance.Kind.PROPERTY }
+    /**
+     * A function moves freely, and so does a property without an initializer or a delegate, which
+     * has nothing to initialize; one with either only when it reads no other top-level property of
+     * the file, whose initialization order the move would change. Its own name, read in its getter
+     * as a recursive extension does, and the properties of classes are no such property.
+     */
+    private fun FarSite.canMove(members: Map<Any, HelperDistance.Member<Any>>): Boolean {
+        val property = site.declaration as? FirProperty ?: return true
+        if (property.initializer == null && property.delegate == null) return true
+        return member.references.none { key -> key != member.key && members[key]?.let { it.kind == HelperDistance.Kind.PROPERTY && it.owner == null } == true }
+    }
 
     /**
      * A function or property of the file as a diagnostic needs it: the declaration, the classes

@@ -279,9 +279,12 @@ both, so only the tail is reported.
 - **Distance:** when the helper and its caller are siblings, both top-level or both members of
   the same class body, the helper moves right after its caller, a run as one block in its order,
   and a private top-level property above its caller right before it. A helper property whose
-  initializer reads another property of the file keeps its place, since moving it would change
-  the order in which the two are initialized, and so does a run with such a member: the
-  diagnostic comes without a fix. So does any other pair that is not siblings.
+  initializer or delegate reads another top-level property of the file keeps its place, since
+  moving it would change the order in which the two are initialized, and so does a run with such
+  a member: the diagnostic comes without a fix. A property without either, only a getter, has
+  nothing to initialize and moves, a recursive extension that reads itself
+  (`val Node.leaves get() = children.flatMap { it.leaves }`) included. A pair that is not
+  siblings has no fix either.
 - **Outside the caller's class:** no fix (see above).
 - **Blank lines:** a moved declaration leaves no gap behind. Its lines go with one of the blank
   lines that set it apart, so that two members around it keep a single blank line between them:
@@ -325,7 +328,8 @@ both, so only the tail is reported.
   at a moved severity.
 - `compiler-tests/testData/diagnostics/narrativeOrderFixes.kt`, with the fixes it records in
   `narrativeOrderFixes.fixes.txt`: the functions each fix takes along, and those it leaves,
-  among them one that another fix of the same round would leave far behind.
+  among them one that another fix of the same round would leave far behind, and the move of a
+  recursive extension property.
 - `compiler-tests/testData/diagnostics/narrativeOrderFixesBlankLines.kt`, with its fixes in
   `narrativeOrderFixesBlankLines.fixes.txt`: the blank lines a moved declaration takes along,
   from the end, the middle and the start of a class, a run, and two neighbors moved by two

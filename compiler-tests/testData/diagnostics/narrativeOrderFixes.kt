@@ -89,5 +89,29 @@ class UpdateService {
     fun describe(): String = "update service"
 }
 
-/* GENERATED_FIR_TAGS: additiveExpression, equalityExpression, functionDeclaration, ifExpression, integerLiteral,
-localProperty, multiplicativeExpression, propertyDeclaration, stringLiteral */
+// leaves is reported far below countLeaves, its only caller, and its fix moves it there. It reads itself, and the
+// children of its receiver: neither is another top-level property whose initialization the move would reorder.
+class PermissionNode(val children: List<PermissionNode>)
+
+fun countLeaves(root: PermissionNode): Int = root.leaves.size
+
+fun pruneAll(value: Int): String {
+    val first = value + 1
+    val second = value + 2
+    val third = value + 3
+    return "$first $second $third"
+}
+
+fun flattenAll(value: Int): String {
+    val first = value * 1
+    val second = value * 2
+    val third = value * 3
+    return "$first $second $third"
+}
+
+private val PermissionNode.<!KOTRAIL_HELPER_FAR_FROM_CALLER!>leaves<!>: List<PermissionNode>
+    get() = if (children.isEmpty()) listOf(this) else children.flatMap { it.leaves }
+
+/* GENERATED_FIR_TAGS: additiveExpression, classDeclaration, comparisonExpression, equalityExpression,
+functionDeclaration, getter, ifExpression, integerLiteral, lambdaLiteral, localProperty, multiplicativeExpression,
+primaryConstructor, propertyDeclaration, propertyWithExtensionReceiver, stringLiteral, thisExpression */
