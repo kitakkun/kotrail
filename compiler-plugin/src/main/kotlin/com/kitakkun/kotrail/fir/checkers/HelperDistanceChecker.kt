@@ -50,13 +50,14 @@ import org.jetbrains.kotlin.text
  * the move would leave them above their caller or apart from it, with unrelated code between
  * ([HelperDistance.movedTogether]).
  *
- * A top-level helper function whose only caller is a member of a class is reported instead as
- * `KOTRAIL_HELPER_OUTSIDE_CALLER_CLASS`, without a fix: the order check keeps it after the
- * class, so a long class makes it far whatever its place, and it belongs inside the class, a
- * private member right after its caller. Moving it there is left to the author, since in the
- * class body the class's members can capture the names its body resolves today. A top-level
- * extension function with such a caller is not reported at all: it means something for its
- * receiver alone and belongs at the top level, where the class's length keeps it far.
+ * A top-level helper whose only caller is a member of a class is reported instead as
+ * `KOTRAIL_HELPER_OUTSIDE_CALLER_CLASS`, without a fix: top-level declarations sit only above or
+ * below the class, so a long class makes it far whatever its place, and it belongs inside the
+ * class, a function as a private member right after its caller, a property in the class or its
+ * companion object. Moving it there is left to the author, since in the class body the class's
+ * members can capture the names its body resolves today. A top-level extension, a function or a
+ * property, with such a caller is not reported at all: it means something for its receiver
+ * alone and belongs at the top level, where the class's length keeps it far.
  *
  * The declarations measured are functions and properties, at the top level and in classes and
  * objects at any nesting, and every class of the file, whose "body" is its header (through the
@@ -126,9 +127,16 @@ internal object HelperDistanceChecker {
         val site = helper.enclosing + helper.declaration
         val callerName = caller.declaration.symbol.name.asString()
         val callerClass = caller.enclosing.lastOrNull()
-        if (callerClass != null && run.all { it.site.enclosing.isEmpty() && it.member.kind == HelperDistance.Kind.FUNCTION }) {
+        if (callerClass != null && run.all { it.site.enclosing.isEmpty() }) {
             val className = callerClass.symbol.classId.relativeClassName.asString()
-            report(site, helperSources.first(), KotrailDiagnostics.HELPER_OUTSIDE_CALLER_CLASS, helpers, callerName, className, fix = emptyList())
+            val destination = when {
+                first.member.kind == HelperDistance.Kind.FUNCTION ->
+                    "a private member of '$className' right after '$callerName', where the reader who follows the call finds it"
+                callerClass.classKind == ClassKind.OBJECT ->
+                    "a private property of '$className', where the reader of '$callerName' finds it with the object"
+                else -> "a private property of '$className' or of its companion object, where the reader of '$callerName' finds it with the class"
+            }
+            report(site, helperSources.first(), KotrailDiagnostics.HELPER_OUTSIDE_CALLER_CLASS, helpers, "'$callerName' of '$className'", destination, fix = emptyList())
             return
         }
         val container = helper.enclosing.lastOrNull()?.source ?: file.source
@@ -144,19 +152,19 @@ internal object HelperDistanceChecker {
         report(site, helperSources.first(), KotrailDiagnostics.HELPER_FAR_FROM_CALLER, helpers, callerName, distance.toString(), fix)
     }
 
-    /** Reports [diagnostic] on [source] at [site], the helper last: what it names, its caller, and the distance or the caller's class. */
+    /** Reports [diagnostic] on [source] at [site], the helper last: what it names, its caller, and the distance or where the helper belongs. */
     context(context: CheckerContext, reporter: DiagnosticReporter)
     private fun report(
         site: List<FirDeclaration>,
         source: KtSourceElement,
         diagnostic: TunableDiagnostic3<String, String, String>,
         helpers: String,
-        callerName: String,
+        caller: String,
         detail: String,
         fix: List<FixEdit>,
     ) {
         if (isSuppressedOn(site, diagnostic.baseName, diagnostic.rule)) return
-        reportingAt(site) { reportKotrail(source, diagnostic, helpers, callerName, detail, fix) }
+        reportingAt(site) { reportKotrail(source, diagnostic, helpers, caller, detail, fix) }
     }
 
     /** A helper at [site], far from its only caller at [caller], with its member of the file's model. */
@@ -164,7 +172,9 @@ internal object HelperDistanceChecker {
 
     /**
      * [found] grouped in runs, each in source order: a helper joins the run of the declaration
-     * right before it in the same container when that one is a far helper of the same caller.
+     * right before it in the same container when that one is a far helper of the same caller,
+     * and, unless the caller is in the same container, of the same kind: outside their caller's
+     * class, functions and properties belong in different places in it.
      */
     private fun runsOf(found: List<FarSite>, members: Map<Any, HelperDistance.Member<Any>>): List<List<FarSite>> {
         val byKey = found.associateBy { it.member.key }
@@ -175,7 +185,7 @@ internal object HelperDistanceChecker {
                 .filter { it.owner == helper.member.owner && it.start < helper.member.start }
                 .maxByOrNull { it.start }
                 ?.let { byKey[it.key] }
-                ?.takeIf { it.far.caller.key == helper.far.caller.key }
+                ?.takeIf { it.far.caller.key == helper.far.caller.key && (it.member.kind == helper.member.kind || helper.site.isSiblingOf(helper.caller)) }
             val run = previous?.let { runOf.getValue(it.member.key) } ?: mutableListOf<FarSite>().also(runs::add)
             run += helper
             runOf[helper.member.key] = run
@@ -183,8 +193,8 @@ internal object HelperDistanceChecker {
         return runs
     }
 
-    /** Whether this is a top-level extension function, which means something for its receiver alone. */
-    private fun Site.isTopLevelExtension(): Boolean = enclosing.isEmpty() && declaration is FirNamedFunction && declaration.receiverParameter != null
+    /** Whether this is a top-level extension, a function or a property, which means something for its receiver alone. */
+    private fun Site.isTopLevelExtension(): Boolean = enclosing.isEmpty() && declaration.receiverParameter != null
 
     /** Whether both are top-level, or both members of the same class body: the only case the move keeps the meaning of. */
     private fun Site.isSiblingOf(other: Site): Boolean = enclosing.lastOrNull() === other.enclosing.lastOrNull()

@@ -2,7 +2,7 @@
 
 **Diagnostics:** `KOTRAIL_HELPER_BEFORE_FIRST_USE` (error, on the function name),
 `KOTRAIL_HELPER_FAR_FROM_CALLER` (error, on the helper's name; on the first member's name for a
-run), `KOTRAIL_HELPER_OUTSIDE_CALLER_CLASS` (error, on the function name)
+run), `KOTRAIL_HELPER_OUTSIDE_CALLER_CLASS` (error, on the helper's name)
 **Key:** `rules.narrativeOrder` (on by default)
 **Settings:** `maxCallerDistance` (default `100` lines; `0` switches the distance check off),
 `maxHelperNoise` (default `60` percent)
@@ -191,9 +191,10 @@ member in source order at the distance of its member nearest the caller.
 
 ## A helper outside its caller's class
 
-A top-level private function whose only caller is a member of a class has no good place outside
-that class. The order check keeps it after the class, whose member is its first user; the distance
-check measures from the member, so a long class puts it far wherever it sits:
+A top-level private function or property whose only caller is a member of a class has no good
+place outside that class. Top-level declarations sit only above or below the class, and the order
+check keeps a function after it, whose member is its first user; the distance check measures from
+the member, so a long class puts it far wherever it sits:
 
 ```kotlin
 class Parser {
@@ -205,8 +206,9 @@ class Parser {
 private fun tokenize(s: String): List<String> = s.split(" ")   // reported
 ```
 
-When the distance check would report such a function (or a run of them), it reports
-`KOTRAIL_HELPER_OUTSIDE_CALLER_CLASS` instead, asking for a private member right after the caller:
+When the distance check would report such a helper (or a run of them), it reports
+`KOTRAIL_HELPER_OUTSIDE_CALLER_CLASS` instead, asking for a function to become a private member
+right after the caller:
 
 ```kotlin
 class Parser {
@@ -218,13 +220,22 @@ class Parser {
 }
 ```
 
-This finding has no fix. Inside the class body the class's members and those it inherits are in
-scope, and they can capture a name the function's body resolves to something else today; only
-the author can tell that the move keeps its meaning. A private top-level property used by one
-member is not asked to move: inside the class there would be one per instance rather than one for
-the file. It is reported as far, without a fix.
+and for a property to move into the class or its companion object, where the reader of the
+class finds it with the class rather than past it (into the object itself when the caller's class
+is an `object`):
 
-A top-level extension function whose only caller is a member of a class is not reported at all:
+```text
+Only 'capture' of 'Screen' uses 'screenshotFallback': make it a private property of 'Screen' or of
+its companion object, where the reader of 'capture' finds it with the class.
+```
+
+This finding has no fix. Inside the class body the class's members and those it inherits are in
+scope, and they can capture a name the helper's body resolves to something else today; only the
+author can tell that the move keeps its meaning. A constant stays out of it: the distance check
+does not measure one.
+
+A top-level extension, a function or a property, whose only caller is a member of a class is not
+reported at all:
 
 ```kotlin
 class Requester {
@@ -344,10 +355,11 @@ checker then keeps only callers that are functions or properties with an accesso
 the far helpers into runs (a helper joins the run of the declaration right before it in the same
 container when that one is a far helper of the same caller), and reports each run once, with
 `FixBuilder.moveDeclarationsAfter` (or `moveDeclarationsBefore` for properties above their
-caller) when every member and the caller are siblings. A run of top-level functions whose caller
-is a class member is reported as outside the caller's class instead, and a top-level extension
-function with such a caller (one with a receiver parameter) is dropped before the runs are
-grouped.
+caller) when every member and the caller are siblings. A run of top-level helpers whose caller
+is a class member is reported as outside the caller's class instead, and a top-level extension,
+a function or a property, with such a caller (one with a receiver parameter) is dropped before
+the runs are grouped. Outside the caller's container a run holds one kind, functions or
+properties, since the two belong in different places in the class.
 
 Both fixes find what goes along with `HelperDistance.movedTogether`, over the distance check's
 model, which the order check builds as well once it has a finding to fix; members of local

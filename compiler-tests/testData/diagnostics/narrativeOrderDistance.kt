@@ -231,9 +231,9 @@ class Parser {
 
 private fun <!KOTRAIL_HELPER_OUTSIDE_CALLER_CLASS!>tokenize<!>(s: String): List<String> = s.split(" ")
 
-// Reported as far, without a fix: a private top-level property used by one member stays outside the
-// class, where there is one for the file rather than one per instance.
-private val <!KOTRAIL_HELPER_FAR_FROM_CALLER!>tokenCache<!> = mutableMapOf<String, Int>()
+// Reported as outside its caller's class, like tokenize: a private top-level property that only a member reads
+// belongs in the class or its companion object.
+private val <!KOTRAIL_HELPER_OUTSIDE_CALLER_CLASS!>tokenCache<!> = mutableMapOf<String, Int>()
 
 // Not reported: a top-level helper of a short class's member, right after the class.
 class Greeter {
@@ -242,10 +242,10 @@ class Greeter {
 
 private fun salute(name: String): String = "Hello, " + name
 
-// Not reported: a top-level extension means something for its receiver alone, and stays outside the
-// class of its only caller however long that class is.
+// Not reported: a top-level extension, a function or a property, means something for its receiver alone, and
+// stays outside the class of its only caller however long that class is.
 class Requester {
-    fun send(request: Request): Int = request.headersWithBodyDefaults().size
+    fun send(request: Request): Int = request.headersWithBodyDefaults().size + request.bodyLength
 
     fun first(value: Int): Int {
         val a = value + 1
@@ -267,6 +267,8 @@ class Requester {
 }
 
 private fun Request.headersWithBodyDefaults(): Map<String, String> = headers + ("Content-Type" to "application/json")
+
+private val Request.bodyLength: Int get() = headers.size
 
 class Request(val headers: Map<String, String>)
 

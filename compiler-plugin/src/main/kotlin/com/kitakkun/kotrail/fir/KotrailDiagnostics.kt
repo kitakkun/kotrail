@@ -163,11 +163,12 @@ object KotrailDiagnostics : KtDiagnosticsContainer() {
 
     /**
      * Arguments: the helper, quoted, or a run of helpers as for [HELPER_FAR_FROM_CALLER], its only
-     * caller, and the caller's class (`Loader`, `Outer.Inner`); reported instead of
-     * [HELPER_FAR_FROM_CALLER] on a top-level private function far from its only caller, a member
-     * of a class.
+     * caller with the caller's class (`'parse' of 'Outer.Inner'`), and where in that class the
+     * helper belongs (`a private member of 'Parser' right after 'parse', where ...`); reported
+     * instead of [HELPER_FAR_FROM_CALLER] on a top-level private function or property far from its
+     * only caller, a member of a class.
      */
-    val HELPER_OUTSIDE_CALLER_CLASS = tunable3<KtNamedFunction, String, String, String>("HELPER_OUTSIDE_CALLER_CLASS", KotrailRule.NARRATIVE_ORDER, NAME)
+    val HELPER_OUTSIDE_CALLER_CLASS = tunable3<KtNamedDeclaration, String, String, String>("HELPER_OUTSIDE_CALLER_CLASS", KotrailRule.NARRATIVE_ORDER, NAME)
 
     /** Argument: the property, or `ThreadLocal()`; reported on a property of a ThreadLocal type, or a bare construction, in a compilation that is unloaded. */
     val THREAD_LOCAL_IN_UNLOADABLE_CODE = tunable1<KtElement, String>("THREAD_LOCAL_IN_UNLOADABLE_CODE", KotrailRule.UNLOADABLE_CODE, WHOLE)
@@ -971,8 +972,7 @@ object KotrailDiagnosticRenderers : BaseDiagnosticRendererFactory() {
         )
         map.put3(
             KotrailDiagnostics.HELPER_OUTSIDE_CALLER_CLASS,
-            "[Kotrail] Only ''{1}'' of ''{2}'' uses {0}: make it a private member of ''{2}'' right after ''{1}'', " +
-                "where the reader who follows the call finds it.",
+            "[Kotrail] Only {1} uses {0}: make it {2}.",
         )
         map.put1(
             KotrailDiagnostics.NARROW_LOCAL_SCOPE,
