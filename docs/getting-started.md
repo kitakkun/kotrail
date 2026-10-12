@@ -45,7 +45,10 @@ on positional arguments, ...). Every build records those fixes, and
 
 applies them to the sources without compiling again. Build and run it again until it reports
 nothing; then run the formatter. The rule pages say **Fix: automatic** where this holds; see
-[Applying fixes](gradle-plugin.md#applying-fixes).
+[Applying fixes](gradle-plugin.md#applying-fixes). In a project of several modules, a finding in
+one module keeps the modules that depend on it from compiling; build with
+`-Pkotrail.severity=warning` until the findings are gone, as
+[Migrating a project](gradle-plugin.md#migrating-a-project) describes.
 
 ## 4. Tune what needs tuning
 

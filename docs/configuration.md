@@ -53,7 +53,7 @@ schema is generated from the same table the plugin validates against.
 | Key | Meaning |
 |---|---|
 | `enabled` | `false` turns the whole plugin off. |
-| `severity` | `error` (default) or `warning`: the severity of every rule that does not set its own. `severity: warning` is the one line that turns a first run on an existing codebase into a measurement. |
+| `severity` | `error` (default) or `warning`: the severity of every rule that does not set its own. `severity: warning` is the one line that turns a first run on an existing codebase into a measurement. To lower every rule for a build, those that set their own severity included, give it `-Pkotrail.severity=warning`; see [Migrating a project](gradle-plugin.md#migrating-a-project). |
 | `note` | Text appended to every Kotrail message. See [Project notes](#project-notes). |
 | `exclude` | A predicate over locations; matching diagnostics of every rule are dropped. See [Excluding by pattern](#excluding-by-pattern). |
 | `fix` | `false` stops every rule from recording fixes for `kotrailFix`; the diagnostics are still reported. A rule's own `fix` wins. |
@@ -441,6 +441,7 @@ tasks.withType<KotlinCompile>().configureEach {
 | `rules.<rule>.enabled` / `.severity` / `.note` / `.exclude` | as in the file |
 | `rules.<rule>.<setting>` | as in the file; a list is comma separated |
 | `rules.<rule>.<map setting>` | `<name>=<value>`, one entry per occurrence; `<name>=` drops the entry |
+| `severityOverride` | `warning` or `error`: the severity of every rule, over the files and every other option; no key of the file. See [Migrating a project](gradle-plugin.md#migrating-a-project). |
 
 An empty value unsets the key, like `~` in the file. The compiler splits a `-P` value on commas,
 so a list that needs more than one item belongs in the file.

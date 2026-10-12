@@ -206,6 +206,38 @@ compile task depends on the compile tasks that write them, for `implementation` 
 module (a plugin its host loads at runtime) therefore makes a task cycle; see
 [A task cycle](rules/unloadable-code.md#a-task-cycle).
 
+## Migrating a project
+
+Moving a multi-module project onto Kotrail with its rules at `error` runs into one wall: a finding
+in a module fails its compilation, so no module that depends on it compiles, their findings are
+never reported, and `kotrailFix` has no records for them. `severity: warning` in `kotrail.yaml`
+does not get past it when the file pins rules at `error` one by one. The `kotrail.severity`
+Gradle property does: it sets the severity of every Kotrail rule in every compilation of the
+build, rules that set their own included, for the builds it is given to.
+
+```bash
+./gradlew build -Pkotrail.severity=warning   # every module compiles, every finding is reported, every fix recorded
+./gradlew kotrailFix                         # applies the recorded fixes in every module
+```
+
+Repeat the two, fixing by hand or suppressing with a reason what has no automatic fix, until no
+finding remains; then build without the property. The severities of `kotrail.yaml` apply again,
+with nothing left to fail on.
+
+- The value is `warning` or `error` (which raises every rule, those that default to a warning
+  included); anything else fails the configuration. It can also go in the build's
+  `gradle.properties` as `kotrail.severity=warning` while a branch does the migration.
+- It changes severity only. A rule that is off stays off, and one that is off by default stays off.
+- It reaches the compiler as the `severityOverride` option, the last word on severity after the
+  configuration files and the other options; a build wired by hand passes
+  `-P plugin:com.kitakkun.kotrail:severityOverride=warning`. Being a compiler argument, it is an
+  input of every compile task, so giving, changing, or dropping it compiles every module again.
+  It is an input of the configuration cache as well: an entry stored with it is not reused
+  without it.
+- A Kotrail warning is not promoted by `allWarningsAsErrors` (see
+  [Severity](configuration.md#severity)), so a project that treats warnings as errors gets
+  through as well, as far as Kotrail is concerned.
+
 ## Multiplatform
 
 Rules apply to every compilation of every target but one: the `swiftExportMain` compilation the
