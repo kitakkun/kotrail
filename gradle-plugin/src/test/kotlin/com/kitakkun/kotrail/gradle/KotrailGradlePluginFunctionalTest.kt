@@ -312,16 +312,18 @@ class KotrailGradlePluginFunctionalTest {
             """.trimIndent(),
         )
         writeFile("src/main/kotlin/Updater.kt", HELPER_CHAIN_CASES)
+        writeFile("src/main/kotlin/UpdateService.kt", SHARED_ROUND_CASES)
 
         val compiled = runBuild("compileKotlin")
         assertEquals(TaskOutcome.SUCCESS, compiled.task(":compileKotlin")?.outcome, compiled.output)
-        assertEquals(2, Regex("KOTRAIL_HELPER_FAR_FROM_CALLER").findAll(compiled.output).count(), compiled.output)
+        assertEquals(4, Regex("KOTRAIL_HELPER_FAR_FROM_CALLER").findAll(compiled.output).count(), compiled.output)
         assertEquals(1, Regex("KOTRAIL_HELPER_BEFORE_FIRST_USE").findAll(compiled.output).count(), compiled.output)
 
         val fixed = runBuild("kotrailFix", "--rules", "narrativeOrder")
         assertEquals(TaskOutcome.SUCCESS, fixed.task(":kotrailFix")?.outcome, fixed.output)
         assertFalse(fixed.output.contains("left for the next round"), fixed.output)
         val text = File(projectDir, "src/main/kotlin/Updater.kt").readText()
+        val service = File(projectDir, "src/main/kotlin/UpdateService.kt").readText()
 
         val recompiled = runBuild("compileKotlin")
         assertEquals(TaskOutcome.SUCCESS, recompiled.task(":compileKotlin")?.outcome, recompiled.output)
@@ -335,6 +337,14 @@ class KotrailGradlePluginFunctionalTest {
             ),
             text,
         )
+        for (expected in listOf(
+            "        return if (restart.isEmpty()) checkNewerRelease() else restart\n    }\n\n    private fun checkNewerRelease(): String {",
+            "        return \"\$version \$platform\"\n    }\n\n    fun download(): String = downloadAndInstall()\n\n" +
+                "    private fun downloadAndInstall(): String {",
+            "    private fun versionAwaitingRestart(): String = \"restart\"\n\n    fun describe(): String = \"update service\"\n}",
+        )) {
+            assertTrue(service.contains(expected), "expected `$expected` in:\n$service")
+        }
     }
 
     @Test
@@ -2355,6 +2365,53 @@ class KotrailGradlePluginFunctionalTest {
             private fun readMagic(bytes: ByteArray): Int = bytes.size
 
             fun load(bytes: ByteArray): Int = parseHeader(bytes)
+        """.trimIndent()
+
+        /**
+         * Two fixes of one round: findNewerRelease moves up to check and downloadAndInstall up to
+         * download, which then sits between the two. Moved alone, findNewerRelease would leave
+         * checkNewerRelease short of the thresholds; with downloadAndInstall in the gap too, it
+         * would be far.
+         */
+        val SHARED_ROUND_CASES = """
+            class UpdateService {
+                fun check(): String {
+                    val status = findNewerRelease()
+                    return status.ifEmpty { versionAwaitingRestart() }
+                }
+
+                fun download(): String = downloadAndInstall()
+
+                fun cancel(): String {
+                    val first = 1
+                    val second = 2
+                    val third = 3
+                    return "${'$'}first ${'$'}second ${'$'}third"
+                }
+
+                private fun findNewerRelease(): String {
+                    val restart = versionAwaitingRestart()
+                    return if (restart.isEmpty()) checkNewerRelease() else restart
+                }
+
+                private fun versionAwaitingRestart(): String = "restart"
+
+                private fun checkNewerRelease(): String {
+                    val metadata = "metadata"
+                    val signature = "signature"
+                    val platform = "platform"
+                    val size = metadata.length + signature.length
+                    val trusted = size > platform.length
+                    val version = if (trusted) "2.0" else "1.0"
+                    return "${'$'}version ${'$'}platform"
+                }
+
+                private fun downloadAndInstall(): String {
+                    return "installed"
+                }
+
+                fun describe(): String = "update service"
+            }
         """.trimIndent()
 
         val FIXABLE_CASES = """

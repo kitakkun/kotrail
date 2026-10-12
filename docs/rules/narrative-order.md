@@ -270,12 +270,16 @@ both, so only the tail is reported.
 - **Outside the caller's class:** no fix (see above).
 - **What goes along:** a fix of either check also moves the private functions of the same
   container that only the moved declarations call, transitively, when the move would otherwise
-  leave them out of place: above their first caller, or far from their only caller (where the
-  distance check runs). They follow the moved declarations, each after one of its callers and
+  leave them out of place: above their first caller, or, where the distance check runs, apart
+  from it, with a declaration between the two that is neither moved nor called by what moves,
+  however short. They follow the moved declarations, each after one of its callers and
   otherwise in source order. A function that something else calls too stays where it is, and so
-  does one that the move leaves in place, with the functions only it calls. Without this, a
-  helper moved next to its caller would leave its own helpers far behind, each a finding for the
-  next round.
+  does one that the move leaves in place, right below its caller or past only what the moved
+  declarations call, with the functions only it calls. Without this, a helper moved next to its
+  caller would leave its own helpers behind, each a finding for the next round. Apart is not
+  the distance check's far on purpose: the other fixes of the same round can move more code
+  into the gap, as one that brings another helper up to a caller in between does, and push a
+  helper left near its thresholds past them.
 
 `kotrailFix --rules narrativeOrder` applies the fixes of this rule alone.
 
@@ -295,9 +299,10 @@ both, so only the tail is reported.
 - `compiler-tests/testData/diagnostics/narrativeOrderSuppressed.kt`: suppressions by the base name
   at a moved severity.
 - `compiler-tests/testData/diagnostics/narrativeOrderFixes.kt`, with the fixes it records in
-  `narrativeOrderFixes.fixes.txt`: the functions each fix takes along, and those it leaves.
-- The `kotrailFix` functional tests of the Gradle plugin: the block move of a far run, and a
-  round of fixes after which a compilation reports nothing of this rule.
+  `narrativeOrderFixes.fixes.txt`: the functions each fix takes along, and those it leaves,
+  among them one that another fix of the same round would leave far behind.
+- The `kotrailFix` functional tests of the Gradle plugin: the block move of a far run, and
+  rounds of fixes after which a compilation reports nothing of this rule.
 
 ## Implementation notes
 
@@ -331,7 +336,11 @@ model, which the order check builds as well once it has a finding to fix; member
 classes are not in the model, and an order fix there moves the function alone. It lays the file
 out as the move would leave it, the moved declarations cut and inserted next to the anchor (blank
 lines aside), and adds every private function of the same container whose callers are all in the
-group and that the order check or the distance check would report in that layout. It repeats
+group and that the order check would report in that layout, or, while the distance check runs,
+that the distance check would report or that has a declaration of the container starting between
+its first caller and itself that is neither in the group nor in the closure of one of its
+members. That layout is the move's alone: kotrailFix applies every fix of a round together, and
+another one can widen the gap, so the thresholds are not what decides here. It repeats
 with the larger group until nothing is added, and puts each function added after a caller
 already placed, the first in source order that has one.
 

@@ -1,7 +1,7 @@
 // KOTRAIL_CONFIG: rules.narrativeOrder=on, rules.narrativeOrder.maxCallerDistance=10, rules.narrativeOrder.maxHelperNoise=50
 // DUMP_KOTRAIL_FIXES
 // A fix that moves a helper takes along the private functions that only the moved ones call, transitively, when
-// the move would leave them far from their caller or above it, and puts each after a caller. A function that
+// the move would leave them apart from their caller or above it, and puts each after a caller. A function that
 // something else calls too stays where it is.
 
 // checkNewerRelease is reported far below. Its fix moves it here with fetchVerifyAndInstall, downloadJar and
@@ -46,6 +46,48 @@ fun load(bytes: ByteArray): Int = parseHeader(bytes)
 fun verify(bytes: ByteArray): Boolean = checksum(bytes) == 0
 
 private fun checksum(bytes: ByteArray): Int = bytes.sum()
+
+// One round applies two fixes here: findNewerRelease moves up to check, and downloadAndInstall up to download,
+// which then sits between the two. The fix of findNewerRelease takes checkNewerRelease along: the move leaves
+// download and cancel between the two, with versionAwaitingRestart, which check calls too.
+class UpdateService {
+    fun check(): String {
+        val status = findNewerRelease()
+        return status.ifEmpty { versionAwaitingRestart() }
+    }
+
+    fun download(): String = downloadAndInstall()
+
+    fun cancel(): String {
+        val first = 1
+        val second = 2
+        val third = 3
+        return "$first $second $third"
+    }
+
+    private fun <!KOTRAIL_HELPER_FAR_FROM_CALLER!>findNewerRelease<!>(): String {
+        val restart = versionAwaitingRestart()
+        return if (restart.isEmpty()) checkNewerRelease() else restart
+    }
+
+    private fun versionAwaitingRestart(): String = "restart"
+
+    private fun checkNewerRelease(): String {
+        val metadata = "metadata"
+        val signature = "signature"
+        val platform = "platform"
+        val size = metadata.length + signature.length
+        val trusted = size > platform.length
+        val version = if (trusted) "2.0" else "1.0"
+        return "$version $platform"
+    }
+
+    private fun <!KOTRAIL_HELPER_FAR_FROM_CALLER!>downloadAndInstall<!>(): String {
+        return "installed"
+    }
+
+    fun describe(): String = "update service"
+}
 
 /* GENERATED_FIR_TAGS: additiveExpression, equalityExpression, functionDeclaration, ifExpression, integerLiteral,
 localProperty, multiplicativeExpression, propertyDeclaration, stringLiteral */

@@ -201,6 +201,12 @@ object HelperDistance {
      * the group and the layout is taken again, so that the functions only it calls can follow
      * it; one that stays keeps those where they are. The functions that join come after
      * [moved], each after one of its callers ([inCallOrder]).
+     *
+     * The layout is the one this move leaves, while the round of fixes it is applied in may move
+     * other declarations next to their callers as well, some of them into the gap this move
+     * leaves. So a function only the group calls goes along as soon as unrelated code would sit
+     * between it and its caller, short of the distance check's thresholds, which another move of
+     * the round can push it past.
      */
     fun <K> movedTogether(
         moved: List<Member<K>>,
@@ -218,7 +224,7 @@ object HelperDistance {
             val outOfPlace = members.values.filter { candidate ->
                 candidate.key !in keys && candidate.kind == Kind.FUNCTION && candidate.isPrivate && candidate.owner == owner &&
                     callersOf(candidate, members).let { callers -> callers.isNotEmpty() && callers.all { it.key in keys } } &&
-                    isOutOfPlace(layout.getValue(candidate.key), layout, maxCallerDistance, maxHelperNoise)
+                    isOutOfPlace(layout.getValue(candidate.key), layout, keys, maxCallerDistance, maxHelperNoise)
             }
             if (outOfPlace.isEmpty()) return group
             group = inCallOrder(moved, group + outOfPlace, members)
@@ -226,15 +232,26 @@ object HelperDistance {
     }
 
     /**
-     * Whether the function [target] is out of place in [layout]: above the first declaration that
-     * calls it, short of mutual recursion with that one, as the order check reports, or far from
-     * its only caller ([farFromCaller]) while [maxCallerDistance] is not 0, which switches the
-     * distance check off.
+     * Whether the function [target], which only the declarations [group] call, is out of place in
+     * [layout]: above the first declaration that calls it, short of mutual recursion with that
+     * one, as the order check reports. While [maxCallerDistance] is not 0, which switches the
+     * distance check off, also apart from that caller ([isApart]) or far from it ([farFromCaller]).
      */
-    private fun <K> isOutOfPlace(target: Member<K>, layout: Map<K, Member<K>>, maxCallerDistance: Int, maxHelperNoise: Int): Boolean {
+    private fun <K> isOutOfPlace(target: Member<K>, layout: Map<K, Member<K>>, group: Set<K>, maxCallerDistance: Int, maxHelperNoise: Int): Boolean {
         val firstCaller = callersOf(target, layout).minByOrNull { it.start } ?: return false
         if (firstCaller.start > target.start && firstCaller.key !in target.references) return true
-        return maxCallerDistance > 0 && farFromCaller(target, layout, maxCallerDistance, maxHelperNoise) != null
+        if (maxCallerDistance == 0) return false
+        return isApart(target, firstCaller, layout, group) || farFromCaller(target, layout, maxCallerDistance, maxHelperNoise) != null
+    }
+
+    /**
+     * Whether a declaration of [target]'s container that is neither in [group] nor referenced by
+     * it, transitively, starts between [caller] and [target] in [layout]: code a reader who follows
+     * the call scrolls past, however short.
+     */
+    private fun <K> isApart(target: Member<K>, caller: Member<K>, layout: Map<K, Member<K>>, group: Set<K>): Boolean {
+        val story = group + group.flatMap { key -> closureOf(layout.getValue(key), layout).map { it.key } }
+        return layout.values.any { it.owner == target.owner && it.start > caller.start && it.start < target.start && it.key !in story }
     }
 
     /**

@@ -42,8 +42,8 @@ import org.jetbrains.kotlin.fir.symbols.impl.FirNamedFunctionSymbol
  * initializer, `init` block) that calls or references it. A function that nothing in the
  * container uses, or that is in mutual recursion with its first caller, is left alone. The fix
  * moves the whole declaration to just after its first caller, with the private functions that
- * only it calls when the move would leave them above their caller or far from it
- * ([HelperDistance.movedTogether]).
+ * only it calls when the move would leave them above their caller, or, where the distance check
+ * runs, apart from it ([HelperDistance.movedTogether]).
  *
  * The distance check ([HelperDistanceChecker]) reports a helper that, in the right order, still
  * sits far from its only caller; `maxCallerDistance: 0` switches it off, and test source sets

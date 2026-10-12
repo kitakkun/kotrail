@@ -55,7 +55,8 @@ import org.jetbrains.kotlin.text
  * the order in which the two are initialized. A far run of helpers with the same caller, written
  * one after another, is reported once, on its first member, and its fix moves the whole run as
  * a block. Either fix takes along the private functions that only the moved helpers call, when
- * the move would leave them far from their caller or above it ([HelperDistance.movedTogether]).
+ * the move would leave them above their caller or apart from it, with unrelated code between
+ * ([HelperDistance.movedTogether]).
  *
  * A top-level helper function whose only caller is a member of a class is reported instead as
  * `KOTRAIL_HELPER_OUTSIDE_CALLER_CLASS`, without a fix: the order check keeps it after the

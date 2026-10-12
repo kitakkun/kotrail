@@ -318,6 +318,32 @@ class HelperDistanceTest {
     }
 
     @Test
+    fun `a function only the moved helper calls goes along when the move leaves unrelated code between them, short of the distance`() {
+        val members = arrayOf(
+            placed("check", 1..4, setOf("findNewerRelease", "versionAwaitingRestart"), Kind.FUNCTION, owner = null, isPrivate = false),
+            placed("download", 6..6, setOf("downloadAndInstall"), Kind.FUNCTION, owner = null, isPrivate = false),
+            placed("cancel", 8..13, emptySet(), Kind.FUNCTION, owner = null, isPrivate = false),
+            placed("findNewerRelease", 15..18, setOf("versionAwaitingRestart", "checkNewerRelease"), Kind.FUNCTION, owner = null, isPrivate = true),
+            placed("versionAwaitingRestart", 20..20, emptySet(), Kind.FUNCTION, owner = null, isPrivate = true),
+            placed("checkNewerRelease", 22..30, emptySet(), Kind.FUNCTION, owner = null, isPrivate = true),
+            placed("downloadAndInstall", 32..34, emptySet(), Kind.FUNCTION, owner = null, isPrivate = true),
+        )
+        assertEquals(listOf("findNewerRelease", "checkNewerRelease"), movedTogether("findNewerRelease", 1..4, false, 10, *members))
+    }
+
+    @Test
+    fun `a function the move leaves below its caller with only the caller's own callees between stays`() {
+        val members = arrayOf(
+            placed("update", 1..1, setOf("check", "shared"), Kind.FUNCTION, owner = null, isPrivate = false),
+            placed("shared", 2..2, emptySet(), Kind.FUNCTION, owner = null, isPrivate = true),
+            placed("tail", 3..3, emptySet(), Kind.FUNCTION, owner = null, isPrivate = true),
+            placed("render", 4..30, emptySet(), Kind.FUNCTION, owner = null, isPrivate = false),
+            placed("check", 31..31, setOf("shared", "tail"), Kind.FUNCTION, owner = null, isPrivate = true),
+        )
+        assertEquals(listOf("check"), movedTogether("check", 1..1, false, 10, *members))
+    }
+
+    @Test
     fun `a property moved down to its caller takes along the function only it calls`() {
         val members = arrayOf(
             placed("registry", 1..1, setOf("build"), Kind.PROPERTY, owner = null, isPrivate = true),
