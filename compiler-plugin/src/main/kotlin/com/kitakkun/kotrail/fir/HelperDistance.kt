@@ -16,7 +16,8 @@ import kotlin.math.roundToInt
  * rather than as a place they go to.
  *
  * The same model tells what a fix that moves a helper next to its caller takes along
- * ([movedTogether]), so that the move leaves nothing for either check to report.
+ * ([movedTogether], or [movedInto] for a move into the caller's class), so that the move leaves
+ * nothing for either check to report.
  */
 object HelperDistance {
     enum class Kind { FUNCTION, PROPERTY, CLASS }
@@ -228,6 +229,29 @@ object HelperDistance {
             }
             if (outOfPlace.isEmpty()) return group
             group = inCallOrder(moved, group + outOfPlace, members)
+        }
+    }
+
+    /**
+     * The declarations a fix moves when it moves [moved] out of their container into the class
+     * that holds their callers: [moved] in its order, then the private functions of their
+     * container that only the group calls, transitively, and that [canMove] lets go, each after
+     * one of its callers ([inCallOrder]). Once the group sits in the class, so does every caller of
+     * such a function, and the function belongs there too, wherever it sits now. One [canMove]
+     * keeps out stays where it is, and so do the functions only it calls.
+     */
+    fun <K> movedInto(moved: List<Member<K>>, members: Map<K, Member<K>>, canMove: (Member<K>) -> Boolean): List<Member<K>> {
+        val owner = moved.first().owner
+        var group = moved
+        while (true) {
+            val keys = group.mapTo(HashSet()) { it.key }
+            val joining = members.values.filter { candidate ->
+                candidate.key !in keys && candidate.kind == Kind.FUNCTION && candidate.isPrivate && candidate.owner == owner &&
+                    callersOf(candidate, members).let { callers -> callers.isNotEmpty() && callers.all { it.key in keys } } &&
+                    canMove(candidate)
+            }
+            if (joining.isEmpty()) return group
+            group = inCallOrder(moved, group + joining, members)
         }
     }
 

@@ -1,0 +1,7 @@
+Module: main
+  narrativeOrderFixesIntoClass.kt
+    KOTRAIL_HELPER_OUTSIDE_CALLER_CLASS: 25:1-32:1 ""; 9:49 "\n\n    private fun tokenize(s: String): List<String> {\n        val words = splitWords(trimAll(s))\n        return words.filter { it.isNotEmpty() }\n    }\n\n    private fun splitWords(s: String): List<String> = s.split(\" \")"
+    KOTRAIL_HELPER_OUTSIDE_CALLER_CLASS: 57:1-59:1 ""; 52:37 "\n\n        private val cacheSize = mutableListOf(1, 2)"
+    KOTRAIL_HELPER_OUTSIDE_CALLER_CLASS: 76:1-78:1 ""; 75:1 "\n    private companion object {\n        private val pending = mutableListOf(\"a\")\n    }\n"
+    KOTRAIL_HELPER_OUTSIDE_CALLER_CLASS: 95:1-97:1 ""; 81:5 "private val registry = mutableMapOf<String, Int>()\n\n    "
+    KOTRAIL_HELPER_OUTSIDE_CALLER_CLASS: 278:1-280:1 ""; 264:50 "\n\n    private fun shout(name: String): String = whisper(name).uppercase()"

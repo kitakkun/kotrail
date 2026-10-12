@@ -180,11 +180,12 @@ class FixBuilder private constructor(
      * Moves the declarations [sources], in their order, before [anchor] as one block, like
      * [moveDeclarationBefore] does one: their lines are deleted with the blank lines that set
      * them apart (see [deleteDeclarations]), and their texts inserted before the anchor, each
-     * followed by a blank line and the anchor's indentation. Empty when one of them has no text.
+     * followed by a blank line and the anchor's indentation, and re-indented to it
+     * ([reindented]). Empty when one of them has no text or cannot be re-indented.
      */
     fun moveDeclarationsBefore(sources: List<KtSourceElement>, anchor: KtSourceElement): List<FixEdit> {
-        val moved = sources.map { textOf(it) ?: return emptyList() }
         val indent = indentAt(anchor.startOffset)
+        val moved = sources.map { reindented(it, indent) ?: return emptyList() }
         return deleteDeclarations(sources) + insertBefore(anchor, moved.joinToString("") { "$it\n\n$indent" })
     }
 
@@ -200,12 +201,60 @@ class FixBuilder private constructor(
      * Moves the declarations [sources], in their order, after [anchor] as one block, like
      * [moveAfter] does one: their lines are deleted with the blank lines that set them apart
      * (see [deleteDeclarations]), and their texts inserted after the anchor, each preceded by a
-     * blank line and the anchor's indentation. Empty when one of them has no text.
+     * blank line and the anchor's indentation, and re-indented to it ([reindented]). Empty when
+     * one of them has no text or cannot be re-indented.
      */
     fun moveDeclarationsAfter(sources: List<KtSourceElement>, anchor: KtSourceElement): List<FixEdit> {
-        val moved = sources.map { textOf(it) ?: return emptyList() }
         val indent = indentAt(anchor.startOffset)
+        val moved = sources.map { reindented(it, indent) ?: return emptyList() }
         return deleteDeclarations(sources) + insertAfter(anchor, moved.joinToString("") { "\n\n$indent$it" })
+    }
+
+    /**
+     * Moves the declarations [sources], in their order, into a new block `[header] { }` at the end
+     * of the class body [klass] spans: their lines are deleted with the blank lines that set them
+     * apart (see [deleteDeclarations]), and the block goes on lines of its own before the closing
+     * brace, a blank line after the last member, at the members' indentation [memberIndent], with
+     * the declarations one step deeper ([reindented]) and a blank line between two. Empty when the
+     * closing brace does not open its line, [memberIndent] is not deeper than it, or a declaration
+     * cannot be re-indented.
+     */
+    fun moveDeclarationsIntoNewBlock(sources: List<KtSourceElement>, klass: KtSourceElement, memberIndent: String, header: String): List<FixEdit> {
+        val brace = klass.endOffset - 1
+        if (charAt(brace) != '}') return emptyList()
+        val braceLine = indentStart(brace)
+        if (!startsLine(braceLine)) return emptyList()
+        val classIndent = indentAt(brace)
+        if (!memberIndent.startsWith(classIndent) || memberIndent == classIndent) return emptyList()
+        val inner = memberIndent + memberIndent.removePrefix(classIndent)
+        val moved = sources.map { reindented(it, inner) ?: return emptyList() }
+        val blankAbove = text.substring(previousSignificantEnd(braceLine) - base, braceLine - base).count { it == '\n' } > 1
+        val block = "${if (blankAbove) "" else "\n"}$memberIndent$header {\n${moved.joinToString("\n\n") { "$inner$it" }}\n$memberIndent}\n"
+        return deleteDeclarations(sources) + FixEdit(braceLine, braceLine, block)
+    }
+
+    /**
+     * The text of the declaration [source], its lines after the first re-indented from the
+     * declaration's own indentation to [indent]; as written when the two are the same. `null` when
+     * the declaration has no text, or when re-indenting could change what the code says: a line
+     * that does not start with the declaration's indentation, or a line inside a raw string, whose
+     * indentation belongs to its value.
+     */
+    private fun reindented(source: KtSourceElement, indent: String): String? {
+        val text = textOf(source) ?: return null
+        val own = indentAt(source.startOffset)
+        if (own == indent) return text
+        val pieces = text.split("\"\"\"")
+        if (pieces.size % 2 == 0 || pieces.filterIndexed { index, _ -> index % 2 == 1 }.any { '\n' in it }) return null
+        val lines = text.split('\n')
+        return lines.drop(1).fold(lines.first()) { result, line ->
+            val moved = when {
+                line.isBlank() -> ""
+                line.startsWith(own) -> indent + line.removePrefix(own)
+                else -> return null
+            }
+            "$result\n$moved"
+        }
     }
 
     /**

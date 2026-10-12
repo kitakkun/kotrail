@@ -29,12 +29,14 @@ import org.jetbrains.kotlin.fir.visitors.FirVisitorVoid
  * is not local, [headerOf] is what its primary constructor and its `init` blocks use, the code a
  * constructor call leads to. A use is the resolved callee of a call, a callable reference or a
  * property access: the function or property itself, a fake override unwrapped, or, for a
- * constructor, the class's id.
+ * constructor, the class's id. [isUsedThroughReceiver] tells whether some use names a receiver,
+ * `outer.helper()` or `this@Outer.helper()`, which a move into another class would break.
  */
 internal class DeclarationUses private constructor(
     val containers: List<Container>,
     private val uses: Map<FirDeclaration, Set<Any>>,
     private val headers: Map<FirRegularClass, Set<Any>>,
+    private val throughReceiver: Set<Any>,
 ) {
     /**
      * The file ([owner] `null`) or a class. [source] is the text a move edits, [enclosing] the
@@ -55,11 +57,14 @@ internal class DeclarationUses private constructor(
     /** What the primary constructor and the `init` blocks of [klass], a class that is not local, use. */
     fun headerOf(klass: FirRegularClass): Set<Any> = headers[klass].orEmpty()
 
+    /** Whether a use of [use] in the file names an explicit receiver. */
+    fun isUsedThroughReceiver(use: Any): Boolean = use in throughReceiver
+
     companion object {
         fun of(file: FirFile): DeclarationUses {
             val walk = Walk()
             walk.file(file)
-            return DeclarationUses(walk.containers, walk.uses, walk.headers)
+            return DeclarationUses(walk.containers, walk.uses, walk.headers, walk.throughReceiver)
         }
     }
 
@@ -67,6 +72,7 @@ internal class DeclarationUses private constructor(
         val containers = mutableListOf<Container>()
         val uses = HashMap<FirDeclaration, MutableSet<Any>>()
         val headers = HashMap<FirRegularClass, MutableSet<Any>>()
+        val throughReceiver = HashSet<Any>()
 
         /** The sets a use found now goes to: those of every declaration and class header the walk is inside. */
         private val open = ArrayDeque<MutableSet<Any>>()
@@ -80,7 +86,12 @@ internal class DeclarationUses private constructor(
         }
 
         override fun visitElement(element: FirElement) {
-            if (element is FirQualifiedAccessExpression && open.isNotEmpty()) useOf(element)?.let { use -> open.forEach { it += use } }
+            if (element is FirQualifiedAccessExpression && open.isNotEmpty()) {
+                useOf(element)?.let { use ->
+                    open.forEach { it += use }
+                    if (element.explicitReceiver != null) throughReceiver += use
+                }
+            }
             element.acceptChildren(this)
         }
 

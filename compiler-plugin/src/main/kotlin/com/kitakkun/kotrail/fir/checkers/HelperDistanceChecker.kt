@@ -44,20 +44,20 @@ import org.jetbrains.kotlin.text
  * fix moves a helper below its caller right after it, the way the order check's fix does, and a
  * private top-level property above its caller right before it; a helper property whose
  * initializer or delegate reads another top-level property of the file keeps its place, since
- * moving it would change the order in which the two are initialized. A far run of helpers with the same caller, written
- * one after another, is reported once, on its first member, and its fix moves the whole run as
- * a block. Either fix takes along the private functions that only the moved helpers call, when
- * the move would leave them above their caller or apart from it, with unrelated code between
- * ([HelperDistance.movedTogether]).
+ * moving it would change the order in which the two are initialized. A far run of helpers with
+ * the same caller, written one after another, is reported once, on its first member, and its fix
+ * moves the whole run as a block. Either fix takes along the private functions that only the
+ * moved helpers call, when the move would leave them above their caller or apart from it, with
+ * unrelated code between ([HelperDistance.movedTogether]).
  *
  * A top-level helper whose only caller is a member of a class is reported instead as
- * `KOTRAIL_HELPER_OUTSIDE_CALLER_CLASS`, without a fix: top-level declarations sit only above or
- * below the class, so a long class makes it far whatever its place, and it belongs inside the
- * class, a function as a private member right after its caller, a property in the class or its
- * companion object. Moving it there is left to the author, since in the class body the class's
- * members can capture the names its body resolves today. A top-level extension, a function or a
- * property, with such a caller is not reported at all: it means something for its receiver
- * alone and belongs at the top level, where the class's length keeps it far.
+ * `KOTRAIL_HELPER_OUTSIDE_CALLER_CLASS`: top-level declarations sit only above or below the class,
+ * so a long class makes it far whatever its place, and it belongs inside the class, a function as
+ * a private member right after its caller, a property in the class or its companion object. The
+ * fix moves it there when that keeps the meaning of every name the moved code uses
+ * ([ClassMove]). A top-level extension, a function or a property, with such a caller is not
+ * reported at all: it means something for its receiver alone and belongs at the top level, where
+ * the class's length keeps it far.
  *
  * The declarations measured are functions and properties, at the top level and in classes and
  * objects at any nesting, and every class of the file, whose "body" is its header (through the
@@ -112,7 +112,6 @@ internal object HelperDistanceChecker {
      */
     context(context: CheckerContext, reporter: DiagnosticReporter)
     private fun reportRun(file: FirFile, run: List<FarSite>, collected: Collector, settings: KotrailNarrativeOrder) {
-        val members = collected.byKey
         val first = run.first()
         val helper = first.site
         val caller = first.caller
@@ -136,7 +135,8 @@ internal object HelperDistanceChecker {
                     "a private property of '$className', where the reader of '$callerName' finds it with the object"
                 else -> "a private property of '$className' or of its companion object, where the reader of '$callerName' finds it with the class"
             }
-            report(site, helperSources.first(), KotrailDiagnostics.HELPER_OUTSIDE_CALLER_CLASS, helpers, "'$callerName' of '$className'", destination, fix = emptyList())
+            val fix = ClassMove.edits(file, collected, run.map { it.site }, caller)
+            report(site, helperSources.first(), KotrailDiagnostics.HELPER_OUTSIDE_CALLER_CLASS, helpers, "'$callerName' of '$className'", destination, fix)
             return
         }
         val container = helper.enclosing.lastOrNull()?.source ?: file.source
@@ -144,7 +144,7 @@ internal object HelperDistanceChecker {
             movedSources(collected, run.map { it.member.key }, callerSource, first.far.above, settings.maxCallerDistance, settings.maxHelperNoise)
                 ?: helperSources
         val fix = when {
-            run.any { !it.site.isSiblingOf(caller) || !it.canMove(members) } -> emptyList()
+            run.any { !it.site.isSiblingOf(caller) || (it.site.declaration as? FirProperty)?.let(collected::keepsInitializationOrder) == false } -> emptyList()
             first.far.above -> FixBuilder.over(container)?.moveDeclarationsBefore(moved(), callerSource) ?: emptyList()
             else -> FixBuilder.over(container)?.moveDeclarationsAfter(moved(), callerSource) ?: emptyList()
         }
@@ -200,18 +200,6 @@ internal object HelperDistanceChecker {
     private fun Site.isSiblingOf(other: Site): Boolean = enclosing.lastOrNull() === other.enclosing.lastOrNull()
 
     /**
-     * A function moves freely, and so does a property without an initializer or a delegate, which
-     * has nothing to initialize; one with either only when it reads no other top-level property of
-     * the file, whose initialization order the move would change. Its own name, read in its getter
-     * as a recursive extension does, and the properties of classes are no such property.
-     */
-    private fun FarSite.canMove(members: Map<Any, HelperDistance.Member<Any>>): Boolean {
-        val property = site.declaration as? FirProperty ?: return true
-        if (property.initializer == null && property.delegate == null) return true
-        return member.references.none { key -> key != member.key && members[key]?.let { it.kind == HelperDistance.Kind.PROPERTY && it.owner == null } == true }
-    }
-
-    /**
      * A function or property of the file as a diagnostic needs it: the declaration, the classes
      * that enclose it (outermost first), and whether its body is code a reader follows into a
      * call, a function body or a property accessor, rather than an initializer.
@@ -219,7 +207,7 @@ internal object HelperDistanceChecker {
     class Site(val declaration: FirCallableDeclaration, val enclosing: List<FirRegularClass>, val readsAsCode: Boolean)
 
     /** The members of the file's model, built from the containers that are not local, and their sites. */
-    class Collector(private val uses: DeclarationUses, text: String) {
+    class Collector(val uses: DeclarationUses, text: String) {
         private val lines = LineIndex(text)
         private val members = mutableListOf<HelperDistance.Member<Any>>()
         val sites = LinkedHashMap<Any, Site>()
@@ -249,6 +237,31 @@ internal object HelperDistanceChecker {
 
         /** The lines [source] spans in the file, 1-based. */
         fun linesOf(source: KtSourceElement): IntRange = lines.of(source)
+
+        /**
+         * Whether [property] can move without changing the order in which the file's top-level
+         * properties are initialized: it has neither an initializer nor a delegate, so nothing to
+         * initialize, or it reads no other top-level property of the file. Its own name, read in
+         * its getter as a recursive extension does, and the properties of classes are no such
+         * property.
+         */
+        fun keepsInitializationOrder(property: FirProperty): Boolean {
+            if (property.initializer == null && property.delegate == null) return true
+            val member = byKey[property.symbol] ?: return false
+            return member.references.none { key -> key != member.key && byKey[key]?.let { it.kind == HelperDistance.Kind.PROPERTY && it.owner == null } == true }
+        }
+
+        /**
+         * Whether a declaration the model leaves out uses [use]: a secondary constructor or an
+         * enum entry of a class that is not local, code a move of [use] has to keep in reach.
+         */
+        fun isUsedOutsideModel(use: Any): Boolean = containers.any { container ->
+            container.declarations.any { declaration ->
+                declaration !is FirNamedFunction && declaration !is FirProperty && declaration !is FirRegularClass &&
+                    declaration !is FirAnonymousInitializer && !(declaration is FirConstructor && declaration.isPrimary) &&
+                    use in uses.of(declaration)
+            }
+        }
 
         private fun addFunction(function: FirNamedFunction, enclosing: List<FirRegularClass>) {
             val source = function.source?.takeIf { it.isReal() } ?: return

@@ -10,7 +10,8 @@ run), `KOTRAIL_HELPER_OUTSIDE_CALLER_CLASS` (error, on the helper's name)
 caller) and for the distance when the helper and its caller share a container (it moves the
 helper, or the whole run, to just after its caller, or a property above it to just before),
 either with the private functions only the moved ones call that the move would leave out of
-place; none for a helper outside its caller's class
+place; and for a helper outside its caller's class when the move keeps the meaning of every name
+it uses (a function moves after its caller, a property into the companion object)
 
 ## The story
 
@@ -229,10 +230,49 @@ Only 'capture' of 'Screen' uses 'screenshotFallback': make it a private property
 its companion object, where the reader of 'capture' finds it with the class.
 ```
 
-This finding has no fix. Inside the class body the class's members and those it inherits are in
-scope, and they can capture a name the helper's body resolves to something else today; only the
-author can tell that the move keeps its meaning. A constant stays out of it: the distance check
-does not measure one.
+The fix moves it there, with the private functions of its container that only the moved ones
+call, transitively, wherever they sit: once their callers are in the class, they belong there
+too. A function goes right after its caller; a property into the companion object, after its last
+property, into the class itself when it is an `object`, or into a new `private companion object`
+at the end of a plain class's body:
+
+```kotlin
+class Queue {
+    fun drain(): Int = pending.size
+
+    // ... the other members ...
+
+    private companion object {
+        private val pending = mutableListOf("a")
+    }
+}
+```
+
+Inside the class body more names are in scope than at the top level: the members of the class and
+of the classes around it, those they inherit, their companion objects' and their supertypes'
+companion objects', their nested classes and their type parameters. Any of them can capture a name
+the moved code resolves to something else today, so the fix is offered only when none can, and
+the finding comes without one when:
+
+- a name the moved code calls, reads or references without a receiver is a member of one of those
+  classes (or a Java getter a synthetic property of that name reads), or, on a receiver, a member
+  extension of one; or a name it writes in a type, a qualifier or a constructor call is one of
+  their nested classes or type parameters;
+- the moved code says `this` or `super`, or takes an implicit extension receiver from outside it;
+- one of those classes already has a member named like a moved declaration, or its container
+  another declaration of that name, an overload the move would split;
+- something other than the moved declarations and the members of the class uses one of them, a
+  secondary constructor or an enum entry, or a call reaches one through an explicit receiver;
+- a moved declaration is not private, is `expect`, `actual` or `external`, carries an annotation
+  or context parameters, or is an extension; or, for a property, its initializer or delegate reads
+  another top-level property of the file, whose initialization order the move changes;
+- a moved line would have to be re-indented inside a raw string, which changes its value;
+- for a property, the class has no companion object and cannot take a new one cleanly: an
+  interface, an enum class, an inner class, an `expect` class.
+
+A function only the moved ones call that one of these keeps out stays where it is, and so do the
+functions only it calls. A constant stays out of all of it: the distance check does not measure
+one.
 
 A top-level extension, a function or a property, whose only caller is a member of a class is not
 reported at all:
@@ -285,7 +325,9 @@ both, so only the tail is reported.
   nothing to initialize and moves, a recursive extension that reads itself
   (`val Node.leaves get() = children.flatMap { it.leaves }`) included. A pair that is not
   siblings has no fix either.
-- **Outside the caller's class:** no fix (see above).
+- **Outside the caller's class:** the helper moves into the class, a function right after its
+  caller and a property into the companion object, with the private functions only the moved
+  ones call, when that keeps the meaning of every name they use (see above).
 - **Blank lines:** a moved declaration leaves no gap behind. Its lines go with one of the blank
   lines that set it apart, so that two members around it keep a single blank line between them:
   the one above it when there are blank lines on both sides, else the one below it. A
@@ -365,7 +407,16 @@ a function or a property, with such a caller (one with a receiver parameter) is 
 the runs are grouped. Outside the caller's container a run holds one kind, functions or
 properties, since the two belong in different places in the class.
 
-Both fixes find what goes along with `HelperDistance.movedTogether`, over the distance check's
+The fix of a helper outside its caller's class is `ClassMove`. It finds what goes along with
+`HelperDistance.movedInto`, every private function of the helper's container whose callers are
+all in the group, transitively, that the move may take, and judges each moved declaration with
+its FIR: what it is, who uses it (`DeclarationUses`, which also records the uses through an
+explicit receiver), and the names its code writes and resolves against the scopes of the
+classes it enters. It moves them with `FixBuilder.moveDeclarationsAfter`,
+`moveDeclarationsBefore` or `moveDeclarationsIntoNewBlock`, which re-indent the moved lines to
+their new place.
+
+The fixes within a container find what goes along with `HelperDistance.movedTogether`, over the distance check's
 model, which the order check builds as well once it has a finding to fix; members of local
 classes are not in the model, and an order fix there moves the function alone. It lays the file
 out as the move would leave it, the moved declarations cut and inserted next to the anchor (blank

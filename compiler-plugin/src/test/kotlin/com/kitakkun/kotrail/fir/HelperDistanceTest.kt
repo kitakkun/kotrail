@@ -344,6 +344,25 @@ class HelperDistanceTest {
     }
 
     @Test
+    fun `a helper moved into its caller's class takes along every function only the group reaches, short of one it may not move`() {
+        val members = arrayOf(
+            placed("Parser", 1..1, emptySet(), Kind.CLASS, owner = null, isPrivate = false),
+            placed("parse", 2..2, setOf("tokenize"), Kind.FUNCTION, owner = "Parser", isPrivate = false),
+            placed("render", 3..30, emptySet(), Kind.FUNCTION, owner = "Parser", isPrivate = false),
+            placed("tokenize", 32..33, setOf("split", "trim", "pinned"), Kind.FUNCTION, owner = null, isPrivate = true),
+            placed("split", 34..34, setOf("words"), Kind.FUNCTION, owner = null, isPrivate = true),
+            placed("words", 35..35, emptySet(), Kind.FUNCTION, owner = null, isPrivate = true),
+            placed("trim", 36..36, emptySet(), Kind.FUNCTION, owner = null, isPrivate = true),
+            placed("reset", 37..37, setOf("trim"), Kind.FUNCTION, owner = null, isPrivate = false),
+            placed("pinned", 38..38, setOf("pinnedCallee"), Kind.FUNCTION, owner = null, isPrivate = true),
+            placed("pinnedCallee", 39..39, emptySet(), Kind.FUNCTION, owner = null, isPrivate = true),
+        )
+        val byKey = members.associateBy { it.key }
+        val moved = HelperDistance.movedInto(listOf(byKey.getValue("tokenize")), byKey) { it.key != "pinned" }
+        assertEquals(listOf("tokenize", "split", "words"), moved.map { it.key })
+    }
+
+    @Test
     fun `a property moved down to its caller takes along the function only it calls`() {
         val members = arrayOf(
             placed("registry", 1..1, setOf("build"), Kind.PROPERTY, owner = null, isPrivate = true),

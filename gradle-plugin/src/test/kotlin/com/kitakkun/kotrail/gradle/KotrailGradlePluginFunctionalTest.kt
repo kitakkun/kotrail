@@ -313,17 +313,20 @@ class KotrailGradlePluginFunctionalTest {
         )
         writeFile("src/main/kotlin/Updater.kt", HELPER_CHAIN_CASES)
         writeFile("src/main/kotlin/UpdateService.kt", SHARED_ROUND_CASES)
+        writeFile("src/main/kotlin/Installer.kt", INTO_CLASS_CASES)
 
         val compiled = runBuild("compileKotlin")
         assertEquals(TaskOutcome.SUCCESS, compiled.task(":compileKotlin")?.outcome, compiled.output)
         assertEquals(4, Regex("KOTRAIL_HELPER_FAR_FROM_CALLER").findAll(compiled.output).count(), compiled.output)
         assertEquals(1, Regex("KOTRAIL_HELPER_BEFORE_FIRST_USE").findAll(compiled.output).count(), compiled.output)
+        assertEquals(2, Regex("KOTRAIL_HELPER_OUTSIDE_CALLER_CLASS").findAll(compiled.output).count(), compiled.output)
 
         val fixed = runBuild("kotrailFix", "--rules", "narrativeOrder")
         assertEquals(TaskOutcome.SUCCESS, fixed.task(":kotrailFix")?.outcome, fixed.output)
         assertFalse(fixed.output.contains("left for the next round"), fixed.output)
         val text = File(projectDir, "src/main/kotlin/Updater.kt").readText()
         val service = File(projectDir, "src/main/kotlin/UpdateService.kt").readText()
+        val installer = File(projectDir, "src/main/kotlin/Installer.kt").readText()
 
         val recompiled = runBuild("compileKotlin")
         assertEquals(TaskOutcome.SUCCESS, recompiled.task(":compileKotlin")?.outcome, recompiled.output)
@@ -345,6 +348,17 @@ class KotrailGradlePluginFunctionalTest {
         )) {
             assertTrue(service.contains(expected), "expected `$expected` in:\n$service")
         }
+        for (expected in listOf(
+            "    fun install(): String = installPlugin()\n\n" +
+                "    private fun installPlugin(): String {\n        val verified = verifySignature()\n        return verified + copyFiles()\n    }\n\n" +
+                "    private fun verifySignature(): String = readCertificate()\n\n" +
+                "    private fun readCertificate(): String = \"certificate\"\n\n" +
+                "    private fun copyFiles(): String = \"copied\"\n\n    fun cleanUp(): Int = pendingFiles.size\n",
+            "    private companion object {\n        private val pendingFiles = mutableListOf(\"plugin.jar\")\n    }\n}\n",
+        )) {
+            assertTrue(installer.contains(expected), "expected `$expected` in:\n$installer")
+        }
+        assertFalse(installer.contains("\nprivate "), installer)
     }
 
     @Test
@@ -2516,6 +2530,45 @@ class KotrailGradlePluginFunctionalTest {
 
                 fun describe(): String = "update service"
             }
+        """.trimIndent()
+
+        /**
+         * Top-level helpers only members of a long class use: a chain of functions, which moves
+         * after its caller in one piece, and a property, which moves into a new companion object.
+         */
+        val INTO_CLASS_CASES = """
+            class Installer {
+                fun install(): String = installPlugin()
+
+                fun cleanUp(): Int = pendingFiles.size
+
+                fun render(value: Int): String {
+                    val doubled = value * 2
+                    val tripled = value * 3
+                    val quadrupled = value * 4
+                    return "${'$'}doubled ${'$'}tripled ${'$'}quadrupled"
+                }
+
+                fun export(value: Int): String {
+                    val first = value + 1
+                    val second = value + 2
+                    val third = value + 3
+                    return "${'$'}first ${'$'}second ${'$'}third"
+                }
+            }
+
+            private fun installPlugin(): String {
+                val verified = verifySignature()
+                return verified + copyFiles()
+            }
+
+            private fun verifySignature(): String = readCertificate()
+
+            private fun readCertificate(): String = "certificate"
+
+            private fun copyFiles(): String = "copied"
+
+            private val pendingFiles = mutableListOf("plugin.jar")
         """.trimIndent()
 
         val FIXABLE_CASES = """
