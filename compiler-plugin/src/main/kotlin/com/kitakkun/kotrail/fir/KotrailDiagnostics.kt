@@ -166,7 +166,9 @@ object KotrailDiagnostics : KtDiagnosticsContainer() {
      * caller with the caller's class (`'parse' of 'Outer.Inner'`), and where in that class the
      * helper belongs (`a private member of 'Parser' right after 'parse', where ...`); reported
      * instead of [HELPER_FAR_FROM_CALLER] on a top-level private function or property far from its
-     * only caller, a member of a class.
+     * only caller, a member of a class, and on a private function of a class far from its only
+     * caller, a member of a class nested in it, whose name the first argument follows with
+     * `, a member of 'Outer'`.
      */
     val HELPER_OUTSIDE_CALLER_CLASS = tunable3<KtNamedDeclaration, String, String, String>("HELPER_OUTSIDE_CALLER_CLASS", KotrailRule.NARRATIVE_ORDER, NAME)
 

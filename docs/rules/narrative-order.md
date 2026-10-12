@@ -274,6 +274,19 @@ A function only the moved ones call that one of these keeps out stays where it i
 functions only it calls. A constant stays out of all of it: the distance check does not measure
 one.
 
+The same holds a level down. A private function of a class whose only caller is a member of a
+class nested in it has no good place in the outer class either, and the finding says where it sits:
+
+```text
+Only 'read' of 'Decoder.Reader' uses 'decode', a member of 'Decoder': make it a private member of
+'Decoder.Reader' right after 'read', where the reader who follows the call finds it.
+```
+
+The fix moves it into the nested class under the same conditions, with one more: an inner class
+reaches the instance of the outer class and its type parameters, and a nested class that is not
+inner reaches neither, so a function that reads the outer class's state does not move into one,
+and neither does one the nested class calls through an outer instance (`codec.checksum(bytes)`).
+
 A top-level extension, a function or a property, whose only caller is a member of a class is not
 reported at all:
 
@@ -376,8 +389,12 @@ both, so only the tail is reported.
   `narrativeOrderFixesBlankLines.fixes.txt`: the blank lines a moved declaration takes along,
   from the end, the middle and the start of a class, a run, and two neighbors moved by two
   fixes.
+- `compiler-tests/testData/diagnostics/narrativeOrderFixesIntoClass.kt`, with its fixes in
+  `narrativeOrderFixesIntoClass.fixes.txt`: helpers moved into their caller's class, an inner
+  class among them, the functions that go along and stay, and the cases that get no fix.
 - The `kotrailFix` functional tests of the Gradle plugin: the block move of a far run, and
-  rounds of fixes after which a compilation reports nothing of this rule.
+  rounds of fixes after which a compilation reports nothing of this rule, one of them moving a
+  chain of top-level helpers into a class.
 
 ## Implementation notes
 
@@ -401,8 +418,9 @@ checker then keeps only callers that are functions or properties with an accesso
 the far helpers into runs (a helper joins the run of the declaration right before it in the same
 container when that one is a far helper of the same caller), and reports each run once, with
 `FixBuilder.moveDeclarationsAfter` (or `moveDeclarationsBefore` for properties above their
-caller) when every member and the caller are siblings. A run of top-level helpers whose caller
-is a class member is reported as outside the caller's class instead, and a top-level extension,
+caller) when every member and the caller are siblings. A run of helpers whose caller is a member
+of a class nested in their container (any class, for top-level helpers) is reported as outside
+the caller's class instead, and a top-level extension,
 a function or a property, with such a caller (one with a receiver parameter) is dropped before
 the runs are grouped. Outside the caller's container a run holds one kind, functions or
 properties, since the two belong in different places in the class.

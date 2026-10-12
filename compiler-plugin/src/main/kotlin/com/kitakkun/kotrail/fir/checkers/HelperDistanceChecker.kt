@@ -55,9 +55,11 @@ import org.jetbrains.kotlin.text
  * so a long class makes it far whatever its place, and it belongs inside the class, a function as
  * a private member right after its caller, a property in the class or its companion object. The
  * fix moves it there when that keeps the meaning of every name the moved code uses
- * ([ClassMove]). A top-level extension, a function or a property, with such a caller is not
- * reported at all: it means something for its receiver alone and belongs at the top level, where
- * the class's length keeps it far.
+ * ([ClassMove]). A private function of a class whose only caller is a member of a class nested in
+ * it, at any depth, is reported the same way, as belonging in that nested class. A top-level
+ * extension, a function or a property, with a caller in a class is not reported at all: it means
+ * something for its receiver alone and belongs at the top level, where the class's length keeps it
+ * far.
  *
  * The declarations measured are functions and properties, at the top level and in classes and
  * objects at any nesting, and every class of the file, whose "body" is its header (through the
@@ -126,8 +128,11 @@ internal object HelperDistanceChecker {
         val site = helper.enclosing + helper.declaration
         val callerName = caller.declaration.symbol.name.asString()
         val callerClass = caller.enclosing.lastOrNull()
-        if (callerClass != null && run.all { it.site.enclosing.isEmpty() }) {
+        if (callerClass != null && run.all { it.site.enclosing.encloses(caller.enclosing) }) {
             val className = callerClass.symbol.classId.relativeClassName.asString()
+            val owner = helper.enclosing.lastOrNull()?.let { klass ->
+                ", ${if (run.size == 1) "a member" else "members"} of '${klass.symbol.classId.relativeClassName.asString()}'"
+            }
             val destination = when {
                 first.member.kind == HelperDistance.Kind.FUNCTION ->
                     "a private member of '$className' right after '$callerName', where the reader who follows the call finds it"
@@ -136,7 +141,7 @@ internal object HelperDistanceChecker {
                 else -> "a private property of '$className' or of its companion object, where the reader of '$callerName' finds it with the class"
             }
             val fix = ClassMove.edits(file, collected, run.map { it.site }, caller)
-            report(site, helperSources.first(), KotrailDiagnostics.HELPER_OUTSIDE_CALLER_CLASS, helpers, "'$callerName' of '$className'", destination, fix)
+            report(site, helperSources.first(), KotrailDiagnostics.HELPER_OUTSIDE_CALLER_CLASS, helpers + owner.orEmpty(), "'$callerName' of '$className'", destination, fix)
             return
         }
         val container = helper.enclosing.lastOrNull()?.source ?: file.source
@@ -195,6 +200,13 @@ internal object HelperDistanceChecker {
 
     /** Whether this is a top-level extension, a function or a property, which means something for its receiver alone. */
     private fun Site.isTopLevelExtension(): Boolean = enclosing.isEmpty() && declaration.receiverParameter != null
+
+    /**
+     * Whether a declaration these classes enclose, outermost first, sits around one [other]
+     * encloses: in the file or in a class that holds the innermost class of [other].
+     */
+    private fun List<FirRegularClass>.encloses(other: List<FirRegularClass>): Boolean =
+        size < other.size && indices.all { this[it] === other[it] }
 
     /** Whether both are top-level, or both members of the same class body: the only case the move keeps the meaning of. */
     private fun Site.isSiblingOf(other: Site): Boolean = enclosing.lastOrNull() === other.enclosing.lastOrNull()

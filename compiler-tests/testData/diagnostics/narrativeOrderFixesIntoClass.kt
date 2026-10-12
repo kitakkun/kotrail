@@ -281,7 +281,72 @@ private fun <!KOTRAIL_HELPER_OUTSIDE_CALLER_CLASS!>shout<!>(name: String): Strin
 @Suppress("SameParameterValue")
 private fun whisper(name: String): String = name.lowercase()
 
+// decode, a member of Decoder that only Reader calls, moves into Reader, an inner class, which still reaches the
+// scale of its Decoder.
+class Decoder(val scale: Int) {
+    inner class Reader {
+        fun read(bytes: ByteArray): Int = decode(bytes)
+
+        fun first(value: Int): Int {
+            val a = value + 1
+            val b = value + 2
+            return a + b
+        }
+
+        fun second(value: Int): Int {
+            val a = value * 1
+            val b = value * 2
+            return a + b
+        }
+    }
+
+    private fun <!KOTRAIL_HELPER_OUTSIDE_CALLER_CLASS!>decode<!>(bytes: ByteArray): Int =
+        bytes.size * scale
+}
+
+// No fix: Packet is nested, not inner, and reaches checksum only through a Codec it is handed.
+class Codec(val level: Int) {
+    class Packet(val codec: Codec) {
+        fun verify(bytes: ByteArray): Int = codec.checksum(bytes)
+
+        fun first(value: Int): Int {
+            val a = value + 1
+            val b = value + 2
+            return a + b
+        }
+
+        fun second(value: Int): Int {
+            val a = value * 1
+            val b = value * 2
+            return a + b
+        }
+    }
+
+    private fun <!KOTRAIL_HELPER_OUTSIDE_CALLER_CLASS!>checksum<!>(bytes: ByteArray): Int = bytes.sum() * level
+}
+
+// No fix: Writer has a member scale of its own, which would capture the read of the scale of Encoder.
+class Encoder(val scale: Int) {
+    inner class Writer(val scale: Int) {
+        fun write(bytes: ByteArray): Int = encode(bytes)
+
+        fun first(value: Int): Int {
+            val a = value + 1
+            val b = value + 2
+            return a + b
+        }
+
+        fun second(value: Int): Int {
+            val a = value * 1
+            val b = value * 2
+            return a + b
+        }
+    }
+
+    private fun <!KOTRAIL_HELPER_OUTSIDE_CALLER_CLASS!>encode<!>(bytes: ByteArray): Int = bytes.size * scale
+}
+
 /* GENERATED_FIR_TAGS: additiveExpression, classDeclaration, companionObject, const, flexibleType, functionDeclaration,
-integerLiteral, javaFunction, lambdaLiteral, localProperty, multilineStringLiteral, multiplicativeExpression,
+inner, integerLiteral, javaFunction, lambdaLiteral, localProperty, multilineStringLiteral, multiplicativeExpression,
 nestedClass, nullableType, objectDeclaration, primaryConstructor, propertyDeclaration, secondaryConstructor,
 stringLiteral, thisExpression */

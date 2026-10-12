@@ -272,5 +272,28 @@ private val Request.bodyLength: Int get() = headers.size
 
 class Request(val headers: Map<String, String>)
 
-/* GENERATED_FIR_TAGS: additiveExpression, classDeclaration, functionDeclaration, integerLiteral, localProperty,
-multiplicativeExpression, propertyDeclaration, stringLiteral */
+// Reported as outside its caller's class: a private function of Station that only a member of Platform, a class
+// nested in it, calls belongs in Platform.
+class Station(val id: Int) {
+    inner class Platform {
+        fun arrive(): Int = announce()
+
+        fun first(value: Int): Int {
+            val a = value + 1
+            val b = value + 2
+            return a + b
+        }
+
+        fun second(value: Int): Int {
+            val a = value * 1
+            val b = value * 2
+            return a + b
+        }
+    }
+
+    private fun <!KOTRAIL_HELPER_OUTSIDE_CALLER_CLASS!>announce<!>(): Int = id * 2
+}
+
+/* GENERATED_FIR_TAGS: additiveExpression, assignment, classDeclaration, const, funWithExtensionReceiver,
+functionDeclaration, getter, inner, integerLiteral, localProperty, multiplicativeExpression, primaryConstructor,
+propertyDeclaration, propertyWithExtensionReceiver, stringLiteral */

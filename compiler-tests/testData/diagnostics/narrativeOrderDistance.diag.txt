@@ -13,3 +13,5 @@
 /narrativeOrderDistance.kt:232:13: error: [Kotrail] Only 'parse' of 'Parser' uses 'tokenize': make it a private member of 'Parser' right after 'parse', where the reader who follows the call finds it. (KOTRAIL_HELPER_OUTSIDE_CALLER_CLASS)
 
 /narrativeOrderDistance.kt:236:13: error: [Kotrail] Only 'reset' of 'Parser' uses 'tokenCache': make it a private property of 'Parser' or of its companion object, where the reader of 'reset' finds it with the class. (KOTRAIL_HELPER_OUTSIDE_CALLER_CLASS)
+
+/narrativeOrderDistance.kt:294:17: error: [Kotrail] Only 'arrive' of 'Station.Platform' uses 'announce', a member of 'Station': make it a private member of 'Station.Platform' right after 'arrive', where the reader who follows the call finds it. (KOTRAIL_HELPER_OUTSIDE_CALLER_CLASS)

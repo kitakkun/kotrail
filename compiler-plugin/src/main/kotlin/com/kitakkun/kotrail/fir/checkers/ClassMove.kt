@@ -67,8 +67,9 @@ import org.jetbrains.kotlin.text
  * - a name the moved code calls, reads or references without a receiver is a member of one of
  *   those classes, or, with a receiver, a member extension of one; or a name it writes in a type,
  *   a qualifier or a constructor call is one of their nested classes or type parameters;
- * - the moved code says `this` or `super`, takes an implicit extension receiver from outside it, or
- *   an implicit receiver of a class whose instance the destination does not reach;
+ * - the moved code says `this` or `super`, or takes an implicit extension receiver from outside
+ *   it; or, moved into a class that is nested but not inner, reads the instance or the type
+ *   parameters of a class it leaves, which do not reach there;
  * - one of those classes already has a member named like a moved declaration, or its container
  *   another declaration of that name, an overload the move would split;
  * - something other than the moved declarations and the members of the destination uses one of
