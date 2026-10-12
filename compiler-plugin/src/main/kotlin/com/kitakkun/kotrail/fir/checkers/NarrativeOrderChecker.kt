@@ -1,5 +1,6 @@
 package com.kitakkun.kotrail.fir.checkers
 
+import com.kitakkun.kotrail.KotrailNarrativeOrder
 import com.kitakkun.kotrail.KotrailRule
 import com.kitakkun.kotrail.fir.FixEdit
 import com.kitakkun.kotrail.fir.HelperDistance
@@ -9,7 +10,6 @@ import com.kitakkun.kotrail.fir.kotrailConfig
 import com.kitakkun.kotrail.fir.reportKotrail
 import com.kitakkun.kotrail.fir.reportingAt
 import com.kitakkun.kotrail.fir.test.isTestSourcePath
-import org.jetbrains.kotlin.KtFakeSourceElementKind
 import org.jetbrains.kotlin.KtSourceElement
 import org.jetbrains.kotlin.descriptors.Visibilities
 import org.jetbrains.kotlin.diagnostics.DiagnosticReporter
@@ -50,6 +50,8 @@ import org.jetbrains.kotlin.fir.symbols.impl.FirNamedFunctionSymbol
  * are left to the order check alone. Both checks read one walk over the file
  * ([DeclarationUses]). As a file checker this runs with the file's context, so a `@Suppress` on
  * a helper or on a declaration around it is also read from the declarations ([isSuppressedOn]).
+ * The placements a project keeps on purpose and names in its settings ([Placements]) are left
+ * alone by both checks.
  */
 object NarrativeOrderChecker : FirFileChecker(MppCheckerKind.Common) {
     context(context: CheckerContext, reporter: DiagnosticReporter)
@@ -61,10 +63,10 @@ object NarrativeOrderChecker : FirFileChecker(MppCheckerKind.Common) {
         val uses = DeclarationUses.of(declaration)
         val settings = config.narrativeOrder
         val measured = settings.maxCallerDistance > 0 && path != null && !isTestSourcePath(path)
-        val collected by lazy { HelperDistanceChecker.collect(declaration, uses) }
+        val collected by lazy { HelperDistanceChecker.collect(declaration, uses, settings) }
         val maxCallerDistance = if (measured) settings.maxCallerDistance else 0
         for (container in uses.containers) {
-            checkOrder(container, uses) { helper, user ->
+            checkOrder(container, uses, settings) { helper, user ->
                 collected?.let { HelperDistanceChecker.movedSources(it, listOf(helper), user, before = false, maxCallerDistance, settings.maxHelperNoise) }
             }
         }
@@ -72,20 +74,21 @@ object NarrativeOrderChecker : FirFileChecker(MppCheckerKind.Common) {
     }
 
     /**
-     * Reports, in [container], each private function above the first declaration that uses it.
-     * [movedWith] gives the sources its fix moves after that user, given the function and the
-     * user, or `null` for the function alone.
+     * Reports, in [container], each private function above the first declaration that uses it,
+     * short of an extension [settings] keep next to the class of its receiver
+     * ([Placements.keptWithReceiver]). [movedWith] gives the sources its fix moves after that user,
+     * given the function and the user, or `null` for the function alone.
      */
     context(context: CheckerContext, reporter: DiagnosticReporter)
     private fun checkOrder(
         container: DeclarationUses.Container,
         uses: DeclarationUses,
+        settings: KotrailNarrativeOrder,
         movedWith: (FirNamedFunctionSymbol, KtSourceElement) -> List<KtSourceElement>?,
     ) {
-        val ordered = container.declarations
-            .filter { it.source != null && it.source?.kind !is KtFakeSourceElementKind }
-            .sortedBy { it.source!!.startOffset }
-        val helpers = ordered.filterIsInstance<FirNamedFunction>().filter { it.visibility == Visibilities.Private && it.body != null }
+        val ordered = Placements.ordered(container.declarations)
+        val kept = if (settings.keepExtensionsWithReceiver) Placements.keptWithReceiver(ordered) else emptySet()
+        val helpers = ordered.filterIsInstance<FirNamedFunction>().filter { it.visibility == Visibilities.Private && it.body != null && it !in kept }
         for (helper in helpers) {
             val helperSource = helper.source ?: continue
             val firstUser = ordered.firstOrNull { member -> member !== helper && helper.symbol in uses.of(member) } ?: continue

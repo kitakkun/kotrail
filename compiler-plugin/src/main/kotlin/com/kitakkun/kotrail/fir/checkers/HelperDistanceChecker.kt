@@ -70,8 +70,12 @@ import org.jetbrains.kotlin.text
  * function the lines of the same-file class it returns, if any: both exempt the helper.
  */
 internal object HelperDistanceChecker {
-    /** The model of [file] with the sites of its members, or `null` when the file's text is not at hand. */
-    fun collect(file: FirFile, uses: DeclarationUses): Collector? = file.source?.text?.toString()?.let { Collector(uses, it) }
+    /**
+     * The model of [file] with the sites of its members, the placements [settings] keep on purpose
+     * marked, or `null` when the file's text is not at hand.
+     */
+    fun collect(file: FirFile, uses: DeclarationUses, settings: KotrailNarrativeOrder): Collector? =
+        file.source?.text?.toString()?.let { Collector(uses, it, settings) }
 
     /**
      * The sources a fix moves when it moves the declarations [keys] next to [anchor], right after
@@ -218,8 +222,12 @@ internal object HelperDistanceChecker {
      */
     class Site(val declaration: FirCallableDeclaration, val enclosing: List<FirRegularClass>, val readsAsCode: Boolean)
 
-    /** The members of the file's model, built from the containers that are not local, and their sites. */
-    class Collector(val uses: DeclarationUses, text: String) {
+    /**
+     * The members of the file's model, built from the containers that are not local, and their
+     * sites. With [KotrailNarrativeOrder.keepExtensionsWithReceiver], an extension kept next to the
+     * class of its receiver ([Placements.keptWithReceiver]) is placed by it.
+     */
+    class Collector(val uses: DeclarationUses, text: String, settings: KotrailNarrativeOrder) {
         private val lines = LineIndex(text)
         private val members = mutableListOf<HelperDistance.Member<Any>>()
         val sites = LinkedHashMap<Any, Site>()
@@ -235,10 +243,12 @@ internal object HelperDistanceChecker {
             for (container in containers) {
                 val enclosing = container.enclosing.filterIsInstance<FirRegularClass>()
                 container.owner?.let(::addClass)
+                val ordered = Placements.ordered(container.declarations)
+                val kept = if (settings.keepExtensionsWithReceiver) Placements.keptWithReceiver(ordered) else emptySet()
                 for (declaration in container.declarations) {
                     when (declaration) {
-                        is FirNamedFunction -> addFunction(declaration, enclosing)
-                        is FirProperty -> addProperty(declaration, enclosing)
+                        is FirNamedFunction -> addFunction(declaration, enclosing, placedByReceiver = declaration in kept)
+                        is FirProperty -> addProperty(declaration, enclosing, placedByReceiver = declaration in kept)
                         else -> Unit
                     }
                 }
@@ -275,18 +285,18 @@ internal object HelperDistanceChecker {
             }
         }
 
-        private fun addFunction(function: FirNamedFunction, enclosing: List<FirRegularClass>) {
+        private fun addFunction(function: FirNamedFunction, enclosing: List<FirRegularClass>, placedByReceiver: Boolean) {
             val source = function.source?.takeIf { it.isReal() } ?: return
             members += HelperDistance.Member(
                 function.symbol, listOf(lines.of(source)), uses.of(function),
                 HelperDistance.Kind.FUNCTION, enclosing.lastOrNull()?.symbol?.classId, companionOf = null, isObject = false,
                 isPrivate = function.visibility == Visibilities.Private, isConstant = false,
-                builds = function.returnTypeRef.coneTypeOrNull?.classId?.let(classLines::get),
+                builds = function.returnTypeRef.coneTypeOrNull?.classId?.let(classLines::get), placedByReceiver = placedByReceiver,
             )
             sites[function.symbol] = Site(function, enclosing, readsAsCode = function.body != null)
         }
 
-        private fun addProperty(property: FirProperty, enclosing: List<FirRegularClass>) {
+        private fun addProperty(property: FirProperty, enclosing: List<FirRegularClass>, placedByReceiver: Boolean) {
             val source = property.source ?: return
             val fromParameter = source.kind == KtFakeSourceElementKind.PropertyFromParameter
             if (source.kind is KtFakeSourceElementKind && !fromParameter) return
@@ -294,6 +304,7 @@ internal object HelperDistanceChecker {
                 property.symbol, listOf(lines.of(source)), if (fromParameter) emptySet() else uses.of(property),
                 HelperDistance.Kind.PROPERTY, enclosing.lastOrNull()?.symbol?.classId, companionOf = null, isObject = false,
                 isPrivate = property.visibility == Visibilities.Private, isConstant = !fromParameter && ConstantValues.isConstant(property), builds = null,
+                placedByReceiver = placedByReceiver,
             )
             if (!fromParameter) sites[property.symbol] = Site(property, enclosing, readsAsCode = property.hasAccessorBody())
         }
@@ -312,7 +323,7 @@ internal object HelperDistanceChecker {
                 companionOf = owner.takeIf { klass.isCompanion },
                 isObject = klass.classKind == ClassKind.OBJECT,
                 isPrivate = klass.visibility == Visibilities.Private,
-                isConstant = false, builds = null,
+                isConstant = false, builds = null, placedByReceiver = false,
             )
         }
 

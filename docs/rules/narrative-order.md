@@ -5,7 +5,7 @@
 run), `KOTRAIL_HELPER_OUTSIDE_CALLER_CLASS` (error, on the helper's name)
 **Key:** `rules.narrativeOrder` (on by default)
 **Settings:** `maxCallerDistance` (default `100` lines; `0` switches the distance check off),
-`maxHelperNoise` (default `60` percent)
+`maxHelperNoise` (default `60` percent), `keepExtensionsWithReceiver` (default `false`)
 **Fix:** automatic for the order (`kotrailFix` moves the function to just after its first
 caller) and for the distance when the helper and its caller share a container (it moves the
 helper, or the whole run, to just after its caller, or a property above it to just before),
@@ -311,12 +311,14 @@ receiver). A far extension whose caller is top-level too is still reported as fa
 |---|---|---|
 | `maxCallerDistance` | `100` | Lines a private helper may sit from its only caller, first line to first line, before it is reported; lines of the caller's closure between the two do not count. `0` switches the distance check off; the order check remains. |
 | `maxHelperNoise` | `60` | Percent of the lines from the caller to the helper that belong neither to the pair nor to the caller's closure, from which a helper past `maxCallerDistance` is reported. |
+| `keepExtensionsWithReceiver` | `false` | Whether an extension declared right after the class of its receiver, with only other extensions of that class between, keeps its place next to the type (see [Placements kept on purpose](#placements-kept-on-purpose)). |
 
 ```yaml
 rules:
   narrativeOrder:
     maxCallerDistance: 100
     maxHelperNoise: 60
+    keepExtensionsWithReceiver: false
 ```
 
 Both thresholds have to hold: a long caller with its helper right after it is far by distance
@@ -324,6 +326,27 @@ but has no noise. Measured on a real codebase, the distance of a helper from its
 a median of 27 lines and a 90th percentile of 117, and the share of unrelated lines between them
 a median of 24 percent and a 90th percentile of 75; the defaults sit near the 90th percentile of
 both, so only the tail is reported.
+
+## Placements kept on purpose
+
+A project can keep a placement the rule would otherwise report and name it in the settings.
+
+With `keepExtensionsWithReceiver: true`, an extension, a function or a property, declared in the
+same file as the class of its receiver, after that class with only other extensions of that class
+between, keeps its place next to the type. A derivation such as `leaves` belongs with
+`PermissionNode`, wherever its callers are:
+
+```kotlin
+class PermissionNode(val children: List<PermissionNode>)
+
+private val PermissionNode.leaves: List<PermissionNode>   // not reported
+    get() = if (children.isEmpty()) listOf(this) else children.flatMap { it.leaves }
+
+private fun PermissionNode.depth(): Int = ...              // not reported, though declared before its first user
+```
+
+Neither check reports such an extension, and no fix takes it along. One with any other
+declaration between it and the class is not kept.
 
 ## Fix
 
@@ -379,6 +402,8 @@ both, so only the tail is reported.
   extension left alone.
 - `compiler-tests/testData/diagnostics/narrativeOrderConstants.kt`: the constants the distance
   check leaves alone, tables among them, and values that are not constants.
+- `compiler-tests/testData/diagnostics/narrativeOrderKeptExtensions.kt`: extensions kept next to the
+  class of their receiver, and one that is not.
 - `compiler-tests/testData/diagnostics/narrativeOrderSuppressed.kt`: suppressions by the base name
   at a moved severity.
 - `compiler-tests/testData/diagnostics/narrativeOrderFixes.kt`, with the fixes it records in

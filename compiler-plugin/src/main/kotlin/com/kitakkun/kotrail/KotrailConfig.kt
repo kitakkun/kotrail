@@ -334,12 +334,14 @@ data class KotrailFileLength(
     val maxTopLevelDeclarations: Int,
 )
 
-/** Tunables for the narrative-order rule's distance check. From `rules.narrativeOrder`. */
+/** Tunables for the narrative-order rule: its distance check and the placements a project keeps on purpose. From `rules.narrativeOrder`. */
 data class KotrailNarrativeOrder(
     /** A private helper more than this many lines from its only caller, the caller's other helpers between them aside, may be reported; `0` switches the distance check off. */
     val maxCallerDistance: Int,
     /** Percent of the lines between a helper and its only caller, both included, that belong neither to the pair nor to what the caller uses, from which it is reported. */
     val maxHelperNoise: Int,
+    /** Whether an extension declared right after the class of its receiver in the same file, with only other extensions of that class between, keeps its place: neither check reports it. */
+    val keepExtensionsWithReceiver: Boolean,
 )
 
 /** Tunables for the named-condition rule. From `rules.namedCondition`. */
@@ -1576,6 +1578,7 @@ data class KotrailConfig(
                 narrativeOrder = KotrailNarrativeOrder(
                     maxCallerDistance = int(KotrailRule.NARRATIVE_ORDER, "maxCallerDistance") ?: DEFAULT_MAX_CALLER_DISTANCE,
                     maxHelperNoise = int(KotrailRule.NARRATIVE_ORDER, "maxHelperNoise") ?: DEFAULT_MAX_HELPER_NOISE,
+                    keepExtensionsWithReceiver = boolean(ruleNode(KotrailRule.NARRATIVE_ORDER), "keepExtensionsWithReceiver") ?: false,
                 ),
                 noDataClassInPublicApi = KotrailNoDataClassInPublicApi(
                     scope = enumValue(KotrailRule.NO_DATA_CLASS_IN_PUBLIC_API, "scope", PublicApiScope.entries.map { it.key })?.let { PublicApiScope.fromKey(it)!! } ?: DEFAULT_NO_DATA_CLASS_SCOPE,

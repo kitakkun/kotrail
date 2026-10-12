@@ -13,7 +13,7 @@ class HelperDistanceTest {
         kind: Kind,
         owner: String?,
         isPrivate: Boolean,
-    ) = HelperDistance.Member(name, listOf(lines), references, kind, owner, companionOf = null, isObject = false, isPrivate = isPrivate, isConstant = false, builds = null)
+    ) = HelperDistance.Member(name, listOf(lines), references, kind, owner, companionOf = null, isObject = false, isPrivate = isPrivate, isConstant = false, builds = null, placedByReceiver = false)
 
     private fun far(target: String, vararg members: HelperDistance.Member<String>): HelperDistance.FarHelper<String>? =
         farWithin(100, 60, target, *members)
@@ -186,7 +186,7 @@ class HelperDistanceTest {
 
     @Test
     fun `a constant is never far, above or below its caller`() {
-        val constant = HelperDistance.Member("LIMIT", listOf(1..1), emptySet(), Kind.PROPERTY, null, null, false, true, true, null)
+        val constant = HelperDistance.Member("LIMIT", listOf(1..1), emptySet(), Kind.PROPERTY, null, null, false, true, true, null, false)
         assertNull(
             far(
                 "LIMIT",
@@ -200,7 +200,7 @@ class HelperDistanceTest {
     @Test
     fun `a factory within 30 lines of the class it builds is placed by its type`() {
         fun factory(builds: IntRange) =
-            HelperDistance.Member("newLoader", listOf(151..152), emptySet(), Kind.FUNCTION, null, null, false, true, false, builds)
+            HelperDistance.Member("newLoader", listOf(151..152), emptySet(), Kind.FUNCTION, null, null, false, true, false, builds, false)
         val rest = arrayOf(
             placed("load", 1..10, setOf("newLoader"), Kind.FUNCTION, owner = null, isPrivate = false),
             placed("unrelated", 11..150, emptySet(), Kind.FUNCTION, owner = null, isPrivate = false),
@@ -225,7 +225,7 @@ class HelperDistanceTest {
 
     @Test
     fun `companion constants are vocabulary, a top-level private property is followed`() {
-        val companion = HelperDistance.Member("Parser.Companion", listOf(64..64), emptySet(), Kind.CLASS, "Parser", "Parser", true, false, false, null)
+        val companion = HelperDistance.Member("Parser.Companion", listOf(64..64), emptySet(), Kind.CLASS, "Parser", "Parser", true, false, false, null, false)
         fun layout(reads: String) = arrayOf(
             placed("cache", 1..1, setOf("describe"), Kind.PROPERTY, owner = null, isPrivate = true),
             placed("Parser", 2..2, emptySet(), Kind.CLASS, owner = null, isPrivate = false),
@@ -247,10 +247,10 @@ class HelperDistanceTest {
             placed("start", 3..10, setOf("cache", "format", "DEFAULT_PORT", "table", "lookup"), Kind.FUNCTION, owner = "Server", isPrivate = false),
             placed("unrelated", 11..60, emptySet(), Kind.FUNCTION, owner = "Server", isPrivate = false),
             placed("format", 61..70, emptySet(), Kind.FUNCTION, owner = "Server", isPrivate = true),
-            HelperDistance.Member("Server.Companion", listOf(71..71), emptySet(), Kind.CLASS, "Server", "Server", true, false, false, null),
+            HelperDistance.Member("Server.Companion", listOf(71..71), emptySet(), Kind.CLASS, "Server", "Server", true, false, false, null, false),
             placed("DEFAULT_PORT", 72..72, emptySet(), Kind.PROPERTY, owner = "Server.Companion", isPrivate = true),
             placed("table", 80..80, emptySet(), Kind.PROPERTY, owner = null, isPrivate = true),
-            HelperDistance.Member("Registry", listOf(90..90), emptySet(), Kind.CLASS, null, null, true, false, false, null),
+            HelperDistance.Member("Registry", listOf(90..90), emptySet(), Kind.CLASS, null, null, true, false, false, null, false),
             placed("lookup", 91..95, emptySet(), Kind.FUNCTION, owner = "Registry", isPrivate = true),
         ).toTypedArray()
 
@@ -360,6 +360,24 @@ class HelperDistanceTest {
         val byKey = members.associateBy { it.key }
         val moved = HelperDistance.movedInto(listOf(byKey.getValue("tokenize")), byKey) { it.key != "pinned" }
         assertEquals(listOf("tokenize", "split", "words"), moved.map { it.key })
+    }
+
+    @Test
+    fun `an extension kept next to its receiver's class is never far, and no move takes it along`() {
+        val kept = HelperDistance.Member("depth", listOf(102..102), emptySet(), Kind.FUNCTION, null, null, false, true, false, null, placedByReceiver = true)
+        val members = arrayOf(
+            placed("count", 1..1, setOf("depth"), Kind.FUNCTION, owner = null, isPrivate = false),
+            placed("render", 2..100, emptySet(), Kind.FUNCTION, owner = null, isPrivate = false),
+            kept,
+        )
+        assertNull(farWithin(10, 50, "depth", *members))
+        val moving = arrayOf(
+            placed("count", 1..1, setOf("parse"), Kind.FUNCTION, owner = null, isPrivate = false),
+            placed("render", 2..100, emptySet(), Kind.FUNCTION, owner = null, isPrivate = false),
+            placed("parse", 101..101, setOf("depth"), Kind.FUNCTION, owner = null, isPrivate = true),
+            kept,
+        )
+        assertEquals(listOf("parse"), movedTogether("parse", 1..1, false, 10, *moving))
     }
 
     @Test

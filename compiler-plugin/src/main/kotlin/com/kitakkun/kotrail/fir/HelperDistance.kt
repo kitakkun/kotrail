@@ -32,7 +32,9 @@ object HelperDistance {
      * private declaration, in a class or in the file. [isConstant] is true for a property a
      * reader looks up by name, a `const val` or a `val` whose initializer is a constant
      * expression. [builds] is, for a function that returns a class of the same file, the lines
-     * that class declaration spans, `null` otherwise.
+     * that class declaration spans, `null` otherwise. [placedByReceiver] is true for an extension
+     * the project keeps next to the class of its receiver (`keepExtensionsWithReceiver`): that
+     * class places it, not its callers.
      */
     class Member<K>(
         val key: K,
@@ -45,6 +47,7 @@ object HelperDistance {
         val isPrivate: Boolean,
         val isConstant: Boolean,
         val builds: IntRange?,
+        val placedByReceiver: Boolean,
     ) {
         val start: Int get() = ranges.minOf { it.first }
         val lines: Set<Int> get() = ranges.flatMap { it.toList() }.toSet()
@@ -71,15 +74,15 @@ object HelperDistance {
      * since a private function above its first caller is the order check's. A helper with no
      * caller or several is not far in this sense. A constant ([Member.isConstant]) is looked up
      * by name wherever it sits, and a factory declared within [FACTORY_DISTANCE] lines of the
-     * class it returns ([Member.builds]) is placed by that type rather than by its caller: neither
-     * is far.
+     * class it returns ([Member.builds]) is placed by that type rather than by its caller, and so
+     * is an extension kept next to its receiver's class ([Member.placedByReceiver]): none is far.
      *
      * A run of helpers with the same only caller, written one after another, is one unit measured
      * from its member nearest the caller ([placedByRun]): six icons a screen draws cannot all sit
      * next to it, and when the first is placed, the rest are.
      */
     fun <K> farFromCaller(target: Member<K>, members: Map<K, Member<K>>, maxCallerDistance: Int, maxHelperNoise: Int): FarHelper<K>? {
-        if (!isHelper(target, members) || target.isConstant || placedByType(target)) return null
+        if (!isHelper(target, members) || target.isConstant || target.placedByReceiver || placedByType(target)) return null
         val caller = callersOf(target, members).singleOrNull() ?: return null
         val above = caller.start >= target.start
         if (above && !(target.kind == Kind.PROPERTY && target.owner == null)) return null
@@ -223,7 +226,7 @@ object HelperDistance {
             val keys = group.mapTo(HashSet()) { it.key }
             val layout = afterMove(group, anchor, before, members)
             val outOfPlace = members.values.filter { candidate ->
-                candidate.key !in keys && candidate.kind == Kind.FUNCTION && candidate.isPrivate && candidate.owner == owner &&
+                candidate.key !in keys && candidate.isMovableHelperOf(owner) &&
                     callersOf(candidate, members).let { callers -> callers.isNotEmpty() && callers.all { it.key in keys } } &&
                     isOutOfPlace(layout.getValue(candidate.key), layout, keys, maxCallerDistance, maxHelperNoise)
             }
@@ -246,7 +249,7 @@ object HelperDistance {
         while (true) {
             val keys = group.mapTo(HashSet()) { it.key }
             val joining = members.values.filter { candidate ->
-                candidate.key !in keys && candidate.kind == Kind.FUNCTION && candidate.isPrivate && candidate.owner == owner &&
+                candidate.key !in keys && candidate.isMovableHelperOf(owner) &&
                     callersOf(candidate, members).let { callers -> callers.isNotEmpty() && callers.all { it.key in keys } } &&
                     canMove(candidate)
             }
@@ -254,6 +257,9 @@ object HelperDistance {
             group = inCallOrder(moved, group + joining, members)
         }
     }
+
+    /** Whether this is a private function of the container [owner] that a fix may take along: not one its receiver's class places. */
+    private fun <K> Member<K>.isMovableHelperOf(owner: K?): Boolean = kind == Kind.FUNCTION && isPrivate && this.owner == owner && !placedByReceiver
 
     /**
      * Whether the function [target], which only the declarations [group] call, is out of place in
@@ -315,7 +321,7 @@ object HelperDistance {
             Member(
                 key, relocated[key] ?: member.ranges.map { shifted(it.first)..shifted(it.last) }, member.references, member.kind,
                 member.owner, member.companionOf, member.isObject, member.isPrivate, member.isConstant,
-                member.builds?.let { shifted(it.first)..shifted(it.last) },
+                member.builds?.let { shifted(it.first)..shifted(it.last) }, member.placedByReceiver,
             )
         }
     }
