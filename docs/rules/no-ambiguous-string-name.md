@@ -126,9 +126,13 @@ follows the kind it reaches first, and the message names each kind it reaches.
   `Boolean`) reaches the same kind; a use outside such branches always counts. In
   `when (type) { JSON -> format.decodeFromString(text); STRING -> text }`, `text` is JSON only
   when `type` says so, and the rule does not ask its name to say JSON; in
-  `if (text.startsWith("[")) format.decodeFromString(text)` the condition reads the value itself,
-  and the use counts. This holds for every kind, and for the hops below: a local's use inside a
-  branch whose condition reads the value the local was initialized from counts too.
+  `if (text.startsWith("[")) format.decodeFromString(text)` the condition checks the value's own
+  content, and the use counts. A content check counts so only while no other branch of it uses
+  the value: in `if (line.startsWith("{")) handle(Json.parseToJsonElement(line)) else log(line)`
+  the line is JSON where the check holds and text where it does not, so its branches count like
+  any others. This holds for every kind, and for the hops below: a local's use inside a branch
+  whose condition checks the value the local was initialized from counts too, unless another
+  branch uses the value or the local.
 - Its name carries no word of any kind it reaches.
 
 The message says what the value holds, the API it reaches and the line, the suggested name, and
@@ -164,6 +168,11 @@ files; the message still suggests the name.
   (`"$stem.log"`, `"x$prefix/y"`).
 - The value reaches the API only in some branches of a `when` or an `if` that is not about the
   value: `if (verbose) File(target).exists()`, or one branch of `when (type)` of several.
+- The value reaches the API only where a check of its content holds, and another branch of the
+  check uses it too: `if (line.startsWith("{")) parse(line) else log(line)`, also when the
+  branches use a local the line was copied to, or hand the line to a function of the file that
+  decodes it. That function's own parameter is still reported when it reaches the API on every
+  path.
 - The declaration is not in the file: the parameters of the APIs themselves, or a property of a
   class in another file.
 - An `override`, `expect` or `actual` declaration, whose name the supertype or the other side
@@ -262,7 +271,10 @@ of same-file functions, the command lists same-file functions return, and every 
 subject. A scope function's implicit `it` or receiver is an alias of the value it was called on,
 resolved wherever a subject is read, so the lambda is no hop; a named parameter of one is a hop
 like a local. A subject's uses are its own and its hops' holders', ordered by where it reaches
-them (the call for its own, the hand-over for a hop); a command list counts only at a process
+them (the call for its own, the hand-over for a hop), each with the branches of the `when`s
+around it that it runs in. A `when` whose subject or conditions read the value adds no branch,
+being a check of the value's content, as long as no other branch's result reads the value or,
+for a hop, its holder; a command list counts only at a process
 API, and a template makes a path use a directory. A primary-constructor property is reported as
 its parameter. The rename edits the name in the declaration and each reference's callee source,
 and is dropped when any reference's text is not the name, or when a declaration or a named

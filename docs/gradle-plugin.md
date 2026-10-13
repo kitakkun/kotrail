@@ -237,6 +237,11 @@ with nothing left to fail on.
 - A Kotrail warning is not promoted by `allWarningsAsErrors` (see
   [Severity](configuration.md#severity)), so a project that treats warnings as errors gets
   through as well, as far as Kotrail is concerned.
+- Findings are held back inside a module too. An incremental build compiles in rounds: the
+  files that changed, then the files that use what the previous round changed. A round with
+  errors ends the compilation, so a finding in a file only a later round reaches shows a build
+  later, once the earlier round passes. With the property every round runs, and every finding
+  shows in one build.
 
 ## Multiplatform
 

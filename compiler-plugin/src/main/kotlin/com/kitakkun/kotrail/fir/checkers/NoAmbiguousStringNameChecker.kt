@@ -103,7 +103,10 @@ import java.util.WeakHashMap
  * conditions do not read the value is not one it holds: in
  * `when (type) { JSON -> Json.parseToJsonElement(text); STRING -> JsonPrimitive(text) }`, `text`
  * is JSON only when `type` says so. It holds the kind when it reaches it in every branch of a
- * `when` that covers every case, or outside such branches.
+ * `when` that covers every case, or outside such branches. A check on the value's own content
+ * (`if (text.startsWith("[")) decode(text)`) does not make the use conditional, unless another
+ * branch of the check uses the value too: in `if (line.startsWith("{")) parse(line) else log(line)`
+ * the line is JSON where the check holds and text elsewhere, and its branches count like any others.
  *
  * Each API entry names the kind of text it takes; the kinds table gives each kind its words, the
  * first being the suggested suffix. The four path kinds share their words: the head of a path
@@ -428,7 +431,9 @@ object NoAmbiguousStringNameChecker {
                     HopKind.TEMPLATE_HEAD -> uses.map { it.underPath(table) }
                 }
                 carried.map { use ->
-                    val further = use.branches.filter { it.whenExpression !in hop.enclosing && !it.whenExpression.reads(hop.subject) }
+                    val further = use.branches.filter { branch ->
+                        branch.whenExpression !in hop.enclosing && !branch.checksContentOf(hop.subject, setOf(hop.subject, hop.holder))
+                    }
                     Reach(use, hop.order, hop.branches + further)
                 }
             }
@@ -611,8 +616,8 @@ object NoAmbiguousStringNameChecker {
 
         /**
          * The branches of a `when` or an `if` that the element the walk is at runs in, outermost first:
-         * those whose result holds it (not their condition), of a `when` whose subject and conditions do
-         * not read [symbol].
+         * those whose result holds it (not their condition), unless the branch is taken on a check of
+         * [symbol]'s own content ([Branch.checksContentOf]).
          */
         private fun branchesFor(symbol: FirBasedSymbol<*>): List<Branch> {
             val branches = ArrayList<Branch>()
@@ -620,10 +625,37 @@ object NoAmbiguousStringNameChecker {
                 val whenExpression = ancestors[at] as? FirWhenExpression ?: continue
                 val branch = ancestors[at + 1] as? FirWhenBranch ?: continue
                 if (ancestors.getOrNull(at + 2) !== branch.result) continue
-                if (whenExpression.reads(symbol)) continue
-                branches += Branch(whenExpression, whenExpression.branches.indexOf(branch))
+                val taken = Branch(whenExpression, whenExpression.branches.indexOf(branch))
+                if (taken.checksContentOf(symbol, setOf(symbol))) continue
+                branches += taken
             }
             return branches
+        }
+
+        /**
+         * Whether this branch is taken on a check of [value]'s own content: the subject or a condition of
+         * its `when` reads [value], and no other branch reads any of [readers] (the value, or a local
+         * holding it). The value is then used only where the check holds, and the check says what it is;
+         * where another branch uses it too, it is something else on that path.
+         */
+        private fun Branch.checksContentOf(value: FirBasedSymbol<*>, readers: Set<FirBasedSymbol<*>>): Boolean =
+            whenExpression.reads(value) &&
+                whenExpression.branches.withIndex().none { (other, branch) -> other != index && branch.result.readsAny(readers) }
+
+        /** Whether this element reads one of [symbols], as itself or through a scope function's `it` or `this`. */
+        private fun FirElement.readsAny(symbols: Set<FirBasedSymbol<*>>): Boolean {
+            var found = false
+            accept(object : FirVisitorVoid() {
+                override fun visitElement(element: FirElement) {
+                    if (found) return
+                    if (element is FirExpression && element !is FirFunctionCall && element.subjectAccess(ownOnly = false)?.let { it in symbols } == true) {
+                        found = true
+                        return
+                    }
+                    element.acceptChildren(this)
+                }
+            })
+            return found
         }
 
         /** Whether the subject or a condition of this `when` reads [symbol], as itself or through a scope function's `it` or `this`. */
