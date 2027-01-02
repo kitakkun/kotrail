@@ -57,9 +57,10 @@ Which functions are tests is `test.annotations`, shared with [test naming](namin
 
 ## Waits hidden in helpers
 
-Moving the loop into a helper does not make it a different test. Calls from a test into its own
-helpers are followed: a `private` function, or any member of the test's class. When the helper
-waits, the call in the test is reported, naming both (`awaitSize, which calls sleep`), and the
+Moving the loop into a helper does not make it a different test. Calls from a test are followed
+into every function compiled together with it: the test's own helpers, those of a base class, and
+test utilities shared between classes, through any number of calls. When a helper waits, the call
+in the test is reported, naming the way to the wait (`awaitSize, which calls sleep`), and the
 helper's `delay` counts as virtual time only when the call sits inside a `virtualTime` lambda.
 
 ```kotlin
@@ -69,6 +70,18 @@ helper's `delay` counts as virtual time only when the call sits inside a `virtua
 private fun awaitSize(n: Int) { while (size < n) Thread.sleep(10) }
 ```
 
+```kotlin
+abstract class ServerTest {
+    protected fun awaitReady() { while (!server.ready) Thread.sleep(10) }
+}
+
+class LoginTest : ServerTest() {
+    @Test fun `logs in`() {
+        awaitReady()                                // reported: awaitReady, which calls sleep
+    }
+}
+```
+
 ## Legitimate real-time waits
 
 Some tests have to wait: production code that reads `TimeSource.Monotonic`, a listener whose only
@@ -76,12 +89,20 @@ observable signal is a real handshake, an assertion that something does *not* ha
 window. Suppress those on the test with `@Suppress("KOTRAIL_TEST_REAL_TIME_WAIT")`, and keep the
 wait as the test's only one, since the suppression covers the whole function.
 
+When many tests share such a wait, suppress it on the helper instead: a helper that carries the
+suppression is not followed, so the tests that call it are not reported for it.
+
 ## When it stays quiet
 
 - The function carries none of the configured test annotations, whatever it calls.
 - `delay` inside a `virtualTime` lambda, at any depth, including inside a followed helper.
-- A wait in production code called from the test, or in a helper that is neither private nor a
-  member of the test's class: only the test and its own helpers are inspected.
+- A wait in production code called from the test. Production code reaches a test compilation as a
+  dependency, without bodies.
+- A wait in a helper compiled elsewhere, such as test fixtures or a test utility module, for the
+  same reason. Under incremental compilation this also goes for a helper whose file is not
+  compiled again; a full compilation finds it.
+- A call to an interface or abstract member, whose implementation is not known, and a helper that
+  only builds an object whose functions wait.
 
 ## Fixtures
 
@@ -92,6 +113,7 @@ wait as the test's only one, since the suppression covers the whole function.
 `fir/test/checkers/TestSleepChecker.kt`, a `FirNamedFunctionChecker` over functions that
 `isTestFunction` accepts. A `FirVisitorVoid` walks the body, reports calls whose `callableId` is in
 `functions`, and reports `kotlinx.coroutines.delay` unless a `virtualTime` call is on the visitor's
-stack. A call to a private function or a member of the test's class is followed with a nested
-walker that inherits the virtual-time state and a stack of helpers already entered, so recursion
-ends. The `runTest` stub for the fixture lives in `compiler-tests/compose-stubs`.
+stack. A call to a function that has its source in this compilation is followed with a nested
+walker that inherits the virtual-time state and the set of helpers already searched for that call,
+so recursion ends and each helper is read once. The `runTest` stub for the fixture lives in
+`compiler-tests/compose-stubs`.
