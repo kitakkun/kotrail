@@ -1286,13 +1286,7 @@ class KotrailGradlePluginFunctionalTest {
 
             val first = runBuild("clean", "build", "--configuration-cache")
             assertEquals(TaskOutcome.SUCCESS, first.task(":inspectResources")?.outcome, first.output)
-            // Not runBuild: Gradle does not reuse a configuration cache entry under
-            // --refresh-dependencies.
-            val second = GradleRunner.create()
-                .withProjectDir(projectDir)
-                .withArguments("clean", "build", "--configuration-cache")
-                .forwardOutput()
-                .build()
+            val second = runBuildWithoutRefresh("clean", "build", "--configuration-cache", expectFailure = false)
             assertTrue(second.output.contains("Reusing configuration cache."), second.output)
             assertEquals(if (consumerRules) TaskOutcome.SUCCESS else null, second.task(":kotrailConsumerRules")?.outcome, second.output)
             assertEquals(consumerRules, File(buildDirectory, "kotrail/consumer-rules").exists())

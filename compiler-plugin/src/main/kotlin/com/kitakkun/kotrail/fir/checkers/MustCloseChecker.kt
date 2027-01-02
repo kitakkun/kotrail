@@ -257,11 +257,9 @@ object MustCloseChecker : NamedFunctionChecker(MppCheckerKind.Common) {
             if (functionCall.settlesReceiver() || (functionCall.fqName() in SCOPE_FUNCTIONS && functionCall.passesReceiverOn())) {
                 functionCall.explicitReceiver?.localSymbol()?.let { settledLocals += it }
             }
-            // `sink.buffer().use { }`, `file.getChannel().use { }`: the wrapper's closing closes the local it wraps.
             if ((functionCall.fqName() in WRAPPERS || functionCall.isChannel()) && isSettledAbove(functionCall)) {
                 functionCall.explicitReceiver?.localSymbol()?.let { settledLocals += it }
             }
-            // A resource handed to another call is that call's to close, whichever branch yields it.
             for (argument in functionCall.argumentList.arguments) {
                 val expression = argument.unwrapArgument().unwrapped()
                 expression.localSymbol()?.let { settledLocals += it }

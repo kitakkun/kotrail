@@ -370,7 +370,8 @@ class KotrailGradlePlugin : KotlinCompilerPluginSupportPlugin {
             task.description = "Writes the shrinker rules this module's consumers need for the inferred-fact annotations"
             task.outputDirectory.set(outputDirectory)
         }
-        // Called when the copy's sources are resolved, after the build script has set `consumerRules`.
+        // Gradle calls this when it resolves the copy's sources, after the build script has set
+        // `consumerRules`.
         val rules = Callable<Any> { if (extension.consumerRules.get()) task else emptyList<Any>() }
         target.pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
             target.pluginManager.withPlugin("java") {
@@ -387,9 +388,9 @@ class KotrailGradlePlugin : KotlinCompilerPluginSupportPlugin {
                 }
             }
         }
-        // The fixed location, not the task's output: `finalizeDsl` reads it during configuration,
-        // and Gradle does not allow reading a task's output before the task has run.
-        // `dependOnConsumerRules` stands in for the task dependency that the output carries.
+        // A fixed path, not the task's output: `finalizeDsl` reads it during configuration, and
+        // Gradle refuses to read a task's output before the task runs. `dependOnConsumerRules`
+        // supplies the task dependency instead.
         val rulesFile = outputDirectory.map { it.file(ConsumerRules.RESOURCE_PATH).asFile }
         target.pluginManager.withPlugin("com.android.library") {
             finalizeAndroidDsl(target, extension.consumerRules, CONSUMER_RULES_SKIPPED) { android ->
