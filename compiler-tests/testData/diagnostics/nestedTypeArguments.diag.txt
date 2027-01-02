@@ -1,0 +1,21 @@
+/nestedTypeArguments.kt:15:12: error: [Kotrail] 'lines' spells out a nested type (Map<String, List<Order>>): name it with a typealias (`typealias OrdersByUser = Map<UserId, List<Order>>`), or with a class when operations or invariants belong with it. (KOTRAIL_NESTED_TYPE_ARGUMENTS)
+
+/nestedTypeArguments.kt:17:19: error: [Kotrail] 'orders' spells out a nested type (Map<UserId, Set<OrderId>>): name it with a typealias (`typealias OrdersByUser = Map<UserId, List<Order>>`), or with a class when operations or invariants belong with it. (KOTRAIL_NESTED_TYPE_ARGUMENTS)
+
+/nestedTypeArguments.kt:19:14: error: [Kotrail] 'pairs' spells out a nested type (List<Pair<UserId, OrderId>>): name it with a typealias (`typealias OrdersByUser = Map<UserId, List<Order>>`), or with a class when operations or invariants belong with it. (KOTRAIL_NESTED_TYPE_ARGUMENTS)
+
+/nestedTypeArguments.kt:22:16: error: [Kotrail] 'history' spells out a nested type (Map<UserId, List<Order>>): name it with a typealias (`typealias OrdersByUser = Map<UserId, List<Order>>`), or with a class when operations or invariants belong with it. (KOTRAIL_NESTED_TYPE_ARGUMENTS)
+
+/nestedTypeArguments.kt:28:12: error: [Kotrail] 'pages' spells out a nested type (ById<Map<OrderId, Order>>): name it with a typealias (`typealias OrdersByUser = Map<UserId, List<Order>>`), or with a class when operations or invariants belong with it. (KOTRAIL_NESTED_TYPE_ARGUMENTS)
+
+/nestedTypeArguments.kt:31:25: error: [Kotrail] 'entries' spells out a nested type (Pair<UserId, List<Order>>): name it with a typealias (`typealias OrdersByUser = Map<UserId, List<Order>>`), or with a class when operations or invariants belong with it. (KOTRAIL_NESTED_TYPE_ARGUMENTS)
+
+/nestedTypeArguments.kt:34:45: error: [Kotrail] 'orders' spells out a nested type (Map<UserId, List<Order>>): name it with a typealias (`typealias OrdersByUser = Map<UserId, List<Order>>`), or with a class when operations or invariants belong with it. (KOTRAIL_NESTED_TYPE_ARGUMENTS)
+
+/nestedTypeArguments.kt:61:17: error: [Kotrail] 'load' spells out a nested type (Map<UserId, List<Order>>): name it with a typealias (`typealias OrdersByUser = Map<UserId, List<Order>>`), or with a class when operations or invariants belong with it. (KOTRAIL_NESTED_TYPE_ARGUMENTS)
+
+/nestedTypeArguments.kt:82:11: error: [Kotrail] 'tags' does not say what its keys and values hold: wrap them in value classes (`@JvmInline value class UserId(val raw: String)`). A typealias would not stop them from being swapped. (KOTRAIL_TYPE_ARGUMENTS_NOT_DISTINCT)
+
+/nestedTypeArguments.kt:83:13: error: [Kotrail] 'ranges' does not say what its elements hold: wrap them in value classes (`@JvmInline value class UserId(val raw: String)`). A typealias would not stop them from being swapped. (KOTRAIL_TYPE_ARGUMENTS_NOT_DISTINCT)
+
+/nestedTypeArguments.kt:87:13: error: [Kotrail] 'labels' spells out a nested type (Map<String, List<String>>): name it with a typealias (`typealias OrdersByUser = Map<UserId, List<Order>>`), or with a class when operations or invariants belong with it. (KOTRAIL_NESTED_TYPE_ARGUMENTS)

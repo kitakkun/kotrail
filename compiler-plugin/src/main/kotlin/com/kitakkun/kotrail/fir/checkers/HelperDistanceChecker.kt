@@ -5,6 +5,7 @@ package com.kitakkun.kotrail.fir.checkers
 import com.kitakkun.kotrail.KotrailNarrativeOrder
 import com.kitakkun.kotrail.fir.FixEdit
 import com.kitakkun.kotrail.fir.HelperDistance
+import com.kitakkun.kotrail.fir.MembersByKey
 import com.kitakkun.kotrail.fir.KotrailDiagnostics
 import com.kitakkun.kotrail.fir.TunableDiagnostic3
 import com.kitakkun.kotrail.fir.fix.FixBuilder
@@ -189,7 +190,7 @@ internal object HelperDistanceChecker {
      * and, unless the caller is in the same container, of the same kind: outside their caller's
      * class, functions and properties belong in different places in it.
      */
-    private fun runsOf(found: List<FarSite>, members: Map<Any, HelperDistance.Member<Any>>): List<List<FarSite>> {
+    private fun runsOf(found: List<FarSite>, members: MembersByKey<Any>): List<List<FarSite>> {
         val byKey = found.associateBy { it.member.key }
         val runOf = HashMap<Any, MutableList<FarSite>>()
         val runs = mutableListOf<MutableList<FarSite>>()
@@ -273,7 +274,7 @@ internal object HelperDistanceChecker {
             }
         }
 
-        val byKey: Map<Any, HelperDistance.Member<Any>> = units()
+        val byKey: MembersByKey<Any> = units()
 
         /** The lines [source] spans in the file, 1-based. */
         fun linesOf(source: KtSourceElement): IntRange = lines.of(source)
@@ -286,7 +287,7 @@ internal object HelperDistanceChecker {
             families[key]?.members?.mapNotNull { sites[it.symbol] } ?: listOfNotNull(sites[key])
 
         /** [members] with each family as one member, and the references to a function of a family turned into references to the family. */
-        private fun units(): Map<Any, HelperDistance.Member<Any>> {
+        private fun units(): MembersByKey<Any> {
             val units = LinkedHashMap<Any, HelperDistance.Member<Any>>()
             for (member in members) {
                 val key = unitKeys[member.key] ?: member.key

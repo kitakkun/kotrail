@@ -78,6 +78,8 @@ enum class KotrailRule(
     NAME_SAYS_TYPE("nameSaysType", Severity.ERROR, defaultEnabled = false),
     NO_SWAP_THROUGH_ALSO("noSwapThroughAlso", Severity.ERROR),
     NO_NULL_STATE_FROM_PARAMETER("noNullStateFromParameter", Severity.ERROR),
+    DISTINCT_TYPE_ARGUMENTS("distinctTypeArguments", Severity.ERROR),
+    NESTED_TYPE_ARGUMENTS("nestedTypeArguments", Severity.ERROR),
     /** The class-shaped finding of the same rule, a warning: nothing can hide an internal class from Java. */
     JVM_SYNTHETIC_FOR_INTERNAL_CLASS("jvmSyntheticForInternalClass", Severity.WARNING, hasSwitch = false),
 

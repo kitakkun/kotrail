@@ -3,6 +3,9 @@ package com.kitakkun.kotrail.fir
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/** The members of a file by their keys, as the distance check measures them. */
+typealias MembersByKey<K> = Map<K, HelperDistance.Member<K>>
+
 /**
  * How far a private helper sits from its only caller, from a model of the file that knows
  * nothing of FIR: every declaration as a key, the lines it occupies, what it references, and
@@ -81,7 +84,7 @@ object HelperDistance {
      * from its member nearest the caller ([placedByRun]): six icons a screen draws cannot all sit
      * next to it, and when the first is placed, the rest are.
      */
-    fun <K> farFromCaller(target: Member<K>, members: Map<K, Member<K>>, maxCallerDistance: Int, maxHelperNoise: Int): FarHelper<K>? {
+    fun <K> farFromCaller(target: Member<K>, members: MembersByKey<K>, maxCallerDistance: Int, maxHelperNoise: Int): FarHelper<K>? {
         if (!isHelper(target, members) || target.isConstant || target.placedByReceiver || placedByType(target)) return null
         val caller = callersOf(target, members).singleOrNull() ?: return null
         val above = caller.start >= target.start
@@ -92,7 +95,7 @@ object HelperDistance {
     }
 
     /** Whether [helper] is past [maxCallerDistance] from [caller] with at least [maxHelperNoise] percent of unrelated lines between. */
-    private fun <K> isFar(helper: Member<K>, caller: Member<K>, members: Map<K, Member<K>>, maxCallerDistance: Int, maxHelperNoise: Int): Boolean =
+    private fun <K> isFar(helper: Member<K>, caller: Member<K>, members: MembersByKey<K>, maxCallerDistance: Int, maxHelperNoise: Int): Boolean =
         effectiveDistance(helper, caller, members) > maxCallerDistance &&
             (helperNoise(helper, caller, members) * 100).roundToInt() >= maxHelperNoise
 
@@ -102,7 +105,7 @@ object HelperDistance {
      * has to be another helper whose only caller is [caller]; the walk ends placed at the first
      * one that is not far ([isFar]), and unplaced at any other declaration, the caller included.
      */
-    private fun <K> placedByRun(target: Member<K>, caller: Member<K>, members: Map<K, Member<K>>, maxCallerDistance: Int, maxHelperNoise: Int): Boolean {
+    private fun <K> placedByRun(target: Member<K>, caller: Member<K>, members: MembersByKey<K>, maxCallerDistance: Int, maxHelperNoise: Int): Boolean {
         val siblings = members.values.filter { it.owner == target.owner }
         var current = target
         while (true) {
@@ -121,7 +124,7 @@ object HelperDistance {
      * The distance between the first lines of [helper] and [caller], less the lines between them
      * that belong to the caller's closure other than the helper: the caller's other helpers.
      */
-    fun <K> effectiveDistance(helper: Member<K>, caller: Member<K>, members: Map<K, Member<K>>): Int {
+    fun <K> effectiveDistance(helper: Member<K>, caller: Member<K>, members: MembersByKey<K>): Int {
         val low = minOf(helper.start, caller.start)
         val high = maxOf(helper.start, caller.start)
         val related = closureOf(caller, members).filter { it.key != helper.key }.flatMap { it.lines }.toSet()
@@ -133,7 +136,7 @@ object HelperDistance {
      * either that belongs to none of the two and none of the caller's closure, rounded to two
      * decimals: the unrelated code a reader scrolls past between the two.
      */
-    fun <K> helperNoise(helper: Member<K>, caller: Member<K>, members: Map<K, Member<K>>): Double {
+    fun <K> helperNoise(helper: Member<K>, caller: Member<K>, members: MembersByKey<K>): Double {
         val pair = listOf(helper, caller)
         val first = pair.minOf { member -> member.ranges.minOf { it.first } }
         val last = pair.maxOf { member -> member.ranges.maxOf { it.last } }
@@ -153,7 +156,7 @@ object HelperDistance {
      * without the properties of [target]'s own class and of its companion object, which are
      * vocabulary: they neither count nor lead further.
      */
-    private fun <K> closureOf(target: Member<K>, members: Map<K, Member<K>>): List<Member<K>> {
+    private fun <K> closureOf(target: Member<K>, members: MembersByKey<K>): List<Member<K>> {
         val home = homeOf(target, members)
         val seen = LinkedHashMap<K, Member<K>>()
         val pending = ArrayDeque(target.references)
@@ -169,7 +172,7 @@ object HelperDistance {
     }
 
     /** [target]'s class, that class's companion object, and, for a member of a companion, the class that holds it. */
-    private fun <K> homeOf(target: Member<K>, members: Map<K, Member<K>>): Set<K> {
+    private fun <K> homeOf(target: Member<K>, members: MembersByKey<K>): Set<K> {
         val owner = target.owner ?: return emptySet()
         return buildSet {
             add(owner)
@@ -184,7 +187,7 @@ object HelperDistance {
      * companion object are constants and entry points a reader looks up by name, and the
      * properties of a class are its fields, laid out at the top by convention; neither is a helper.
      */
-    private fun <K> isHelper(target: Member<K>, members: Map<K, Member<K>>): Boolean {
+    private fun <K> isHelper(target: Member<K>, members: MembersByKey<K>): Boolean {
         if (!target.isPrivate) return false
         return when (target.kind) {
             Kind.FUNCTION -> target.owner == null || members[target.owner]?.isObject != true
@@ -194,7 +197,7 @@ object HelperDistance {
     }
 
     /** The declarations of the file that reference [target] directly, without [target] itself. */
-    private fun <K> callersOf(target: Member<K>, members: Map<K, Member<K>>): List<Member<K>> =
+    private fun <K> callersOf(target: Member<K>, members: MembersByKey<K>): List<Member<K>> =
         members.values.filter { it.key != target.key && target.key in it.references }
 
     /**
@@ -216,7 +219,7 @@ object HelperDistance {
         moved: List<Member<K>>,
         anchor: IntRange,
         before: Boolean,
-        members: Map<K, Member<K>>,
+        members: MembersByKey<K>,
         maxCallerDistance: Int,
         maxHelperNoise: Int,
     ): List<Member<K>> {
@@ -243,7 +246,7 @@ object HelperDistance {
      * such a function, and the function belongs there too, wherever it sits now. One [canMove]
      * keeps out stays where it is, and so do the functions only it calls.
      */
-    fun <K> movedInto(moved: List<Member<K>>, members: Map<K, Member<K>>, canMove: (Member<K>) -> Boolean): List<Member<K>> {
+    fun <K> movedInto(moved: List<Member<K>>, members: MembersByKey<K>, canMove: (Member<K>) -> Boolean): List<Member<K>> {
         val owner = moved.first().owner
         var group = moved
         while (true) {
@@ -267,7 +270,7 @@ object HelperDistance {
      * one, as the order check reports. While [maxCallerDistance] is not 0, which switches the
      * distance check off, also apart from that caller ([isApart]) or far from it ([farFromCaller]).
      */
-    private fun <K> isOutOfPlace(target: Member<K>, layout: Map<K, Member<K>>, group: Set<K>, maxCallerDistance: Int, maxHelperNoise: Int): Boolean {
+    private fun <K> isOutOfPlace(target: Member<K>, layout: MembersByKey<K>, group: Set<K>, maxCallerDistance: Int, maxHelperNoise: Int): Boolean {
         val firstCaller = callersOf(target, layout).minByOrNull { it.start } ?: return false
         if (firstCaller.start > target.start && firstCaller.key !in target.references) return true
         if (maxCallerDistance == 0) return false
@@ -279,7 +282,7 @@ object HelperDistance {
      * it, transitively, starts between [caller] and [target] in [layout]: code a reader who follows
      * the call scrolls past, however short.
      */
-    private fun <K> isApart(target: Member<K>, caller: Member<K>, layout: Map<K, Member<K>>, group: Set<K>): Boolean {
+    private fun <K> isApart(target: Member<K>, caller: Member<K>, layout: MembersByKey<K>, group: Set<K>): Boolean {
         val story = group + group.flatMap { key -> closureOf(layout.getValue(key), layout).map { it.key } }
         return layout.values.any { it.owner == target.owner && it.start > caller.start && it.start < target.start && it.key !in story }
     }
@@ -288,7 +291,7 @@ object HelperDistance {
      * [group] with [moved] first, then the others one at a time: the first in source order with a
      * caller already placed, or, in a cycle, the first in source order.
      */
-    private fun <K> inCallOrder(moved: List<Member<K>>, group: List<Member<K>>, members: Map<K, Member<K>>): List<Member<K>> {
+    private fun <K> inCallOrder(moved: List<Member<K>>, group: List<Member<K>>, members: MembersByKey<K>): List<Member<K>> {
         val placed = moved.mapTo(HashSet()) { it.key }
         val ordered = moved.toMutableList()
         val rest = group.filter { it.key !in placed }.sortedBy { it.start }.toMutableList()
@@ -307,7 +310,7 @@ object HelperDistance {
      * line moves up by the moved lines that were above it, and down by those inserted above it. A
      * moved member of several ranges, a family, lands as consecutive lines.
      */
-    private fun <K> afterMove(block: List<Member<K>>, anchor: IntRange, before: Boolean, members: Map<K, Member<K>>): Map<K, Member<K>> {
+    private fun <K> afterMove(block: List<Member<K>>, anchor: IntRange, before: Boolean, members: MembersByKey<K>): MembersByKey<K> {
         val cut = block.flatMapTo(HashSet()) { it.lines }
         val insertedAfter = if (before) anchor.first - 1 else anchor.last
         fun shifted(line: Int): Int = line - cut.count { it < line } + if (line > insertedAfter) cut.size else 0
