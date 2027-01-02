@@ -26,6 +26,7 @@ import com.kitakkun.kotrail.fir.checkers.PreferExplicitBackingFieldChecker
 import com.kitakkun.kotrail.fir.checkers.PreferExpressionBodyChecker
 import com.kitakkun.kotrail.fir.checkers.PreferFunctionReferenceChecker
 import com.kitakkun.kotrail.fir.checkers.PreferValueClassChecker
+import com.kitakkun.kotrail.fir.checkers.DistinctTypeArgumentsChecker
 import com.kitakkun.kotrail.fir.checkers.RedundantElseChecker
 import com.kitakkun.kotrail.fir.checkers.SealedWhenBranchStyleChecker
 import com.kitakkun.kotrail.fir.checkers.PreferValChecker
@@ -209,6 +210,7 @@ object KotrailDeclarationCheckers : CompatDeclarationCheckers() {
     )
     override val callableDeclarationCheckers: Set<FirCallableDeclarationChecker> = setOf(
         MutableCollectionInPublicApiChecker,
+        DistinctTypeArgumentsChecker,
     )
     override val anonymousFunctionCheckers: Set<FirAnonymousFunctionChecker> = setOf(
         PreferFunctionReferenceChecker,

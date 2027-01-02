@@ -255,6 +255,27 @@ class KotrailConfigTest {
     }
 
     @Test
+    fun `type argument settings replace the defaults and reject an unknown primitive`() {
+        val defaults = load("rules:\n  distinctTypeArguments: on")
+        assertEquals(emptyList<String>(), defaults.distinctTypeArguments.boundaryTypes)
+        assertEquals(KotrailConfig.DEFAULT_DISTINCT_BOUNDARY_ANNOTATIONS, defaults.distinctTypeArguments.boundaryAnnotations)
+        assertEquals(KotrailConfig.DEFAULT_DISTINCT_PRIMITIVES, defaults.distinctTypeArguments.primitives)
+
+        val configured = load(
+            """
+            rules:
+              distinctTypeArguments:
+                boundaryTypes: [com.acme.HttpHeaders]
+                boundaryAnnotations: [com.acme.Endpoint]
+                primitives: [String, Long]
+            """,
+        )
+        assertEquals(KotrailDistinctTypeArguments(listOf("com.acme.HttpHeaders"), listOf("com.acme.Endpoint"), listOf("String", "Long")), configured.distinctTypeArguments)
+
+        assertFails("rules:\n  distinctTypeArguments:\n    primitives: [Strin]", "kotrail-0.yaml:3:", "accepts a subset of String, Int")
+    }
+
+    @Test
     fun `every option name maps to a schema path`() {
         for ((name, _) in KotrailConfig.OPTION_NAMES) {
             assertTrue(KotrailConfig.optionPath(name) != null, name)

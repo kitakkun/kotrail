@@ -1,0 +1,32 @@
+/reported.kt:(125,144): error: [Kotrail] 'names' does not say what its keys and values hold: wrap them in value classes (`@JvmInline value class UserId(val raw: String)`). A typealias would not stop them from being swapped. (KOTRAIL_TYPE_ARGUMENTS_NOT_DISTINCT)
+
+/reported.kt:(171,185): error: [Kotrail] 'size' does not say what its two components hold: wrap them in value classes (`@JvmInline value class UserId(val raw: String)`). A typealias would not stop them from being swapped. (KOTRAIL_TYPE_ARGUMENTS_NOT_DISTINCT)
+
+/reported.kt:(210,235): error: [Kotrail] 'tags' does not say what its keys and values hold: wrap them in value classes (`@JvmInline value class UserId(val raw: String)`). A typealias would not stop them from being swapped. (KOTRAIL_TYPE_ARGUMENTS_NOT_DISTINCT)
+
+/reported.kt:(255,277): error: [Kotrail] 'ranges' does not say what its elements hold: wrap them in value classes (`@JvmInline value class UserId(val raw: String)`). A typealias would not stop them from being swapped. (KOTRAIL_TYPE_ARGUMENTS_NOT_DISTINCT)
+
+/reported.kt:(389,412): error: [Kotrail] 'cache' does not say what its keys and values hold: wrap them in value classes (`@JvmInline value class UserId(val raw: String)`). A typealias would not stop them from being swapped. (KOTRAIL_TYPE_ARGUMENTS_NOT_DISTINCT)
+
+/reported.kt:(473,494): error: [Kotrail] 'flags' does not say what its keys and values hold: wrap them in value classes (`@JvmInline value class UserId(val raw: String)`). A typealias would not stop them from being swapped. (KOTRAIL_TYPE_ARGUMENTS_NOT_DISTINCT)
+
+/reported.kt:(606,641): error: [Kotrail] 'changes' does not say what its keys and values hold: wrap them in value classes (`@JvmInline value class UserId(val raw: String)`). A typealias would not stop them from being swapped. (KOTRAIL_TYPE_ARGUMENTS_NOT_DISTINCT)
+
+/reported.kt:(657,707): error: [Kotrail] 'deep' does not say what its elements hold: wrap them in value classes (`@JvmInline value class UserId(val raw: String)`). A typealias would not stop them from being swapped. (KOTRAIL_TYPE_ARGUMENTS_NOT_DISTINCT)
+
+/reported.kt:(776,781): error: [Kotrail] 'aliased' does not say what its keys and values hold: wrap them in value classes (`@JvmInline value class UserId(val raw: String)`). A typealias would not stop them from being swapped. (KOTRAIL_TYPE_ARGUMENTS_NOT_DISTINCT)
+
+/reported.kt:(859,879): error: [Kotrail] 'entries' does not say what its two components hold: wrap them in value classes (`@JvmInline value class UserId(val raw: String)`). A typealias would not stop them from being swapped. (KOTRAIL_TYPE_ARGUMENTS_NOT_DISTINCT)
+
+/reported.kt:(981,1000): error: [Kotrail] 'byKey' does not say what its keys and values hold: wrap them in value classes (`@JvmInline value class UserId(val raw: String)`). A typealias would not stop them from being swapped. (KOTRAIL_TYPE_ARGUMENTS_NOT_DISTINCT)
+
+/reported.kt:(1011,1031): error: [Kotrail] 'initial' does not say what its two components hold: wrap them in value classes (`@JvmInline value class UserId(val raw: String)`). A typealias would not stop them from being swapped. (KOTRAIL_TYPE_ARGUMENTS_NOT_DISTINCT)
+
+/reported.kt:(1145,1164): error: [Kotrail] 'titles' does not say what its keys and values hold: wrap them in value classes (`@JvmInline value class UserId(val raw: String)`). A typealias would not stop them from being swapped. (KOTRAIL_TYPE_ARGUMENTS_NOT_DISTINCT)
+
+/reported.kt:(1282,1301): error: [Kotrail] 'entries' does not say what its keys and values hold: wrap them in value classes (`@JvmInline value class UserId(val raw: String)`). A typealias would not stop them from being swapped. (KOTRAIL_TYPE_ARGUMENTS_NOT_DISTINCT)
+/quiet.kt:(606,625): error: [Kotrail] 'entries' does not say what its keys and values hold: wrap them in value classes (`@JvmInline value class UserId(val raw: String)`). A typealias would not stop them from being swapped. (KOTRAIL_TYPE_ARGUMENTS_NOT_DISTINCT)
+
+/quiet.kt:(649,668): error: [Kotrail] 'defaults' does not say what its keys and values hold: wrap them in value classes (`@JvmInline value class UserId(val raw: String)`). A typealias would not stop them from being swapped. (KOTRAIL_TYPE_ARGUMENTS_NOT_DISTINCT)
+
+/quiet.kt:(671,685): error: [Kotrail] 'load' does not say what its two components hold: wrap them in value classes (`@JvmInline value class UserId(val raw: String)`). A typealias would not stop them from being swapped. (KOTRAIL_TYPE_ARGUMENTS_NOT_DISTINCT)

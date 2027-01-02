@@ -507,6 +507,16 @@ data class KotrailNoSwapThroughAlso(
     val functions: List<String>,
 )
 
+/** Tunables for the distinct-type-arguments rule. From `rules.distinctTypeArguments`. */
+data class KotrailDistinctTypeArguments(
+    /** Fully qualified classes and type aliases that really map one built-in type to itself, such as HTTP headers; left alone wherever they stand in a type. */
+    val boundaryTypes: List<String>,
+    /** Fully qualified annotations that fix the type of the function, parameter or property they are on. */
+    val boundaryAnnotations: List<String>,
+    /** The simple names of the built-in types that count, of [KotrailConfig.DEFAULT_DISTINCT_PRIMITIVES]. */
+    val primitives: List<String>,
+)
+
 /** Tunables for the native-allocation-in-loop rule. From `rules.nativeAllocationInLoop`. */
 data class KotrailNativeAllocation(
     /** Fully qualified types (subtypes included) whose instances hold native memory freed only by a cleaner. */
@@ -697,6 +707,7 @@ data class KotrailConfig(
     val suppressReason: KotrailSuppressReason,
     val nameSaysType: KotrailNameSaysType,
     val noSwapThroughAlso: KotrailNoSwapThroughAlso,
+    val distinctTypeArguments: KotrailDistinctTypeArguments,
     val objcThrows: KotrailObjCThrows,
     val weakOnlyReference: KotrailWeakOnlyReference,
     val catchTooBroad: KotrailCatchTooBroad,
@@ -898,6 +909,9 @@ data class KotrailConfig(
             "sql:java.sql.Statement.executeQuery", "sql:java.sql.Statement.execute", "sql:java.sql.Statement.executeUpdate",
             "sql:java.sql.Connection.prepareStatement",
         )
+        /** Retrofit parameter annotations that take a map of names to values. */
+        val DEFAULT_DISTINCT_BOUNDARY_ANNOTATIONS: List<String> = listOf("retrofit2.http.HeaderMap", "retrofit2.http.QueryMap", "retrofit2.http.FieldMap")
+        val DEFAULT_DISTINCT_PRIMITIVES: List<String> = listOf("String", "Int", "Long", "Double", "Float", "Short", "Byte", "Char", "Boolean")
         val DEFAULT_SUPPRESSION_ANNOTATIONS: List<String> = listOf("kotlin.Suppress", "android.annotation.SuppressLint")
         /** Every suppression owes a reason by default, apart from [DEFAULT_SUPPRESSION_EXEMPT_IDS]. */
         val DEFAULT_SUPPRESSION_IDS: List<String> = listOf("*")
@@ -1521,6 +1535,13 @@ data class KotrailConfig(
                 ),
                 noSwapThroughAlso = KotrailNoSwapThroughAlso(
                     functions = list(KotrailRule.NO_SWAP_THROUGH_ALSO, "functions") ?: DEFAULT_SWAP_SCOPE_FUNCTIONS,
+                ),
+                distinctTypeArguments = KotrailDistinctTypeArguments(
+                    boundaryTypes = list(KotrailRule.DISTINCT_TYPE_ARGUMENTS, "boundaryTypes").orEmpty(),
+                    boundaryAnnotations = list(KotrailRule.DISTINCT_TYPE_ARGUMENTS, "boundaryAnnotations") ?: DEFAULT_DISTINCT_BOUNDARY_ANNOTATIONS,
+                    primitives = list(KotrailRule.DISTINCT_TYPE_ARGUMENTS, "primitives")?.onEach { name ->
+                        if (name !in DEFAULT_DISTINCT_PRIMITIVES) fail(KotrailRule.DISTINCT_TYPE_ARGUMENTS, "primitives", "accepts a subset of ${DEFAULT_DISTINCT_PRIMITIVES.joinToString()}, got '$name'")
+                    } ?: DEFAULT_DISTINCT_PRIMITIVES,
                 ),
                 objcThrows = KotrailObjCThrows(packages = list(KotrailRule.NATIVE_OBJC_THROWS, "packages").orEmpty().map(::Glob)),
                 weakOnlyReference = KotrailWeakOnlyReference(

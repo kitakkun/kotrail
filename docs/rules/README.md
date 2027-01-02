@@ -50,7 +50,7 @@ Spelling that the reviewer would otherwise correct by hand.
 | No ambiguous string name | on | `KOTRAIL_STRING_NAME_HIDES_KIND` | [no-ambiguous-string-name.md](no-ambiguous-string-name.md) |
 | Name says type | off: asks for renames at scale in an existing codebase, and its suffixes are a naming convention a team adopts | `KOTRAIL_NAME_HIDES_TYPE` | [name-says-type.md](name-says-type.md) |
 
-## API design (8)
+## API design (9)
 
 What a declaration exposes, and how.
 
@@ -60,6 +60,7 @@ What a declaration exposes, and how.
 | Prefer private setter | on | `KOTRAIL_PREFER_PRIVATE_SETTER` | [prefer-private-setter.md](prefer-private-setter.md) |
 | Narrow model parameters | on | `KOTRAIL_MODEL_PARAMETER_TOO_WIDE` | [narrow-model-parameters.md](narrow-model-parameters.md) |
 | Prefer value class | on | `KOTRAIL_PREFER_VALUE_CLASS` | [prefer-value-class.md](prefer-value-class.md) |
+| Distinct type arguments | on | `KOTRAIL_TYPE_ARGUMENTS_NOT_DISTINCT` | [distinct-type-arguments.md](distinct-type-arguments.md) |
 | No mutable collection in public API | on | `KOTRAIL_MUTABLE_COLLECTION_IN_PUBLIC_API` | [no-mutable-collection-in-public-api.md](no-mutable-collection-in-public-api.md) |
 | No data class in public API | on | `KOTRAIL_DATA_CLASS_IN_PUBLIC_API` | [no-data-class-in-public-api.md](no-data-class-in-public-api.md) |
 | No null state from parameter | on | `KOTRAIL_NULL_STORED_FROM_PARAMETER` | [no-null-state-from-parameter.md](no-null-state-from-parameter.md) |
