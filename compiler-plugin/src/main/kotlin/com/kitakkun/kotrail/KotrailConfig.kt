@@ -517,6 +517,12 @@ data class KotrailDistinctTypeArguments(
     val primitives: List<String>,
 )
 
+/** Tunables for the nested-type-arguments rule. From `rules.nestedTypeArguments`. */
+data class KotrailNestedTypeArguments(
+    /** How many type arguments, counted at every depth, a nested type needs before it is reported. */
+    val minTypeArguments: Int,
+)
+
 /** Tunables for the native-allocation-in-loop rule. From `rules.nativeAllocationInLoop`. */
 data class KotrailNativeAllocation(
     /** Fully qualified types (subtypes included) whose instances hold native memory freed only by a cleaner. */
@@ -708,6 +714,7 @@ data class KotrailConfig(
     val nameSaysType: KotrailNameSaysType,
     val noSwapThroughAlso: KotrailNoSwapThroughAlso,
     val distinctTypeArguments: KotrailDistinctTypeArguments,
+    val nestedTypeArguments: KotrailNestedTypeArguments,
     val objcThrows: KotrailObjCThrows,
     val weakOnlyReference: KotrailWeakOnlyReference,
     val catchTooBroad: KotrailCatchTooBroad,
@@ -912,6 +919,7 @@ data class KotrailConfig(
         /** Retrofit parameter annotations that take a map of names to values. */
         val DEFAULT_DISTINCT_BOUNDARY_ANNOTATIONS: List<String> = listOf("retrofit2.http.HeaderMap", "retrofit2.http.QueryMap", "retrofit2.http.FieldMap")
         val DEFAULT_DISTINCT_PRIMITIVES: List<String> = listOf("String", "Int", "Long", "Double", "Float", "Short", "Byte", "Char", "Boolean")
+        const val DEFAULT_MIN_NESTED_TYPE_ARGUMENTS = 3
         val DEFAULT_SUPPRESSION_ANNOTATIONS: List<String> = listOf("kotlin.Suppress", "android.annotation.SuppressLint")
         /** Every suppression owes a reason by default, apart from [DEFAULT_SUPPRESSION_EXEMPT_IDS]. */
         val DEFAULT_SUPPRESSION_IDS: List<String> = listOf("*")
@@ -1542,6 +1550,9 @@ data class KotrailConfig(
                     primitives = list(KotrailRule.DISTINCT_TYPE_ARGUMENTS, "primitives")?.onEach { name ->
                         if (name !in DEFAULT_DISTINCT_PRIMITIVES) fail(KotrailRule.DISTINCT_TYPE_ARGUMENTS, "primitives", "accepts a subset of ${DEFAULT_DISTINCT_PRIMITIVES.joinToString()}, got '$name'")
                     } ?: DEFAULT_DISTINCT_PRIMITIVES,
+                ),
+                nestedTypeArguments = KotrailNestedTypeArguments(
+                    minTypeArguments = int(KotrailRule.NESTED_TYPE_ARGUMENTS, "minTypeArguments") ?: DEFAULT_MIN_NESTED_TYPE_ARGUMENTS,
                 ),
                 objcThrows = KotrailObjCThrows(packages = list(KotrailRule.NATIVE_OBJC_THROWS, "packages").orEmpty().map(::Glob)),
                 weakOnlyReference = KotrailWeakOnlyReference(

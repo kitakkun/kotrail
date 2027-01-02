@@ -188,6 +188,9 @@ object ConfigSchema {
             Setting("boundaryAnnotations", Kind.LIST, "Fully qualified annotations that fix the type of what they are on; a function carrying one is left alone with its parameters, as is a parameter or a property carrying one. Replaces the default list.", default = "retrofit2.http.HeaderMap, retrofit2.http.QueryMap, retrofit2.http.FieldMap"),
             Setting("primitives", Kind.LIST, "The built-in types that count when they repeat, by simple name; a subset of the default list, which it replaces.", default = "String, Int, Long, Double, Float, Short, Byte, Char, Boolean"),
         ),
+        KotrailRule.NESTED_TYPE_ARGUMENTS to listOf(
+            Setting("minTypeArguments", Kind.INT, "How many type arguments, counted at every depth, a type with a nested type argument needs before it is reported.", default = "3"),
+        ),
         KotrailRule.NATIVE_ALLOCATION_IN_LOOP to listOf(
             Setting("types", Kind.LIST, "Fully qualified types (subtypes included) whose instances hold native memory that only a cleaner frees; replaces the default list.", default = "org.jetbrains.skia.impl.Managed, java.awt.image.VolatileImage"),
             Setting("factories", Kind.LIST, "Fully qualified factory functions that return such an instance; replaces the default list.", default = "java.nio.ByteBuffer.allocateDirect, org.jetbrains.skia.Image.Companion.makeFromEncoded, org.jetbrains.skia.Image.Companion.makeRaster, org.jetbrains.skia.Surface.Companion.makeRaster, ..."),

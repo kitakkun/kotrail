@@ -83,7 +83,9 @@ rules:
 
 ## Related rules
 
-[Prefer value class](prefer-value-class.md) turns a one-field data class into the kind of type this rule asks for.
+[Nested type arguments](nested-type-arguments.md) asks for a name for the whole shape, and leaves
+a type to this rule while this rule reports it. [Prefer value class](prefer-value-class.md)
+turns a one-field data class into the kind of type this rule asks for.
 
 ## Fixtures
 
@@ -94,6 +96,6 @@ rules:
 
 `fir/checkers/DistinctTypeArgumentsChecker.kt`, a `FirCallableDeclarationChecker`, which also runs
 for value parameters, so that a `@Suppress` on a parameter applies. `fir/checkers/DeclaredType.kt`
-decides which declarations are judged. An inferred
+decides which declarations are judged, for this rule and for nested type arguments. An inferred
 type is told by its type reference, whose source is missing or fake. An alias in `boundaryTypes`
 is matched through the abbreviated type the compiler keeps next to the expanded one.

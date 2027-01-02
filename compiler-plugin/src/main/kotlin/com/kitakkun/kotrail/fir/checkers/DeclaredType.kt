@@ -23,8 +23,8 @@ import org.jetbrains.kotlin.fir.types.FirResolvedTypeRef
 import org.jetbrains.kotlin.fir.types.arrayElementType
 
 /**
- * The type a declaration writes for others to read, as `distinctTypeArguments`
- * judges it: that of a property, of a named function's result, or of a
+ * The type a declaration writes for others to read, as `distinctTypeArguments` and
+ * `nestedTypeArguments` judge it: that of a property, of a named function's result, or of a
  * parameter of a named function or a constructor.
  *
  * [name] is the declaration's name and [source] the type reference. [type] is the type at that

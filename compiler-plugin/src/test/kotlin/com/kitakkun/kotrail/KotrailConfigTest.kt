@@ -260,6 +260,7 @@ class KotrailConfigTest {
         assertEquals(emptyList<String>(), defaults.distinctTypeArguments.boundaryTypes)
         assertEquals(KotrailConfig.DEFAULT_DISTINCT_BOUNDARY_ANNOTATIONS, defaults.distinctTypeArguments.boundaryAnnotations)
         assertEquals(KotrailConfig.DEFAULT_DISTINCT_PRIMITIVES, defaults.distinctTypeArguments.primitives)
+        assertEquals(3, defaults.nestedTypeArguments.minTypeArguments)
 
         val configured = load(
             """
@@ -268,9 +269,12 @@ class KotrailConfigTest {
                 boundaryTypes: [com.acme.HttpHeaders]
                 boundaryAnnotations: [com.acme.Endpoint]
                 primitives: [String, Long]
+              nestedTypeArguments:
+                minTypeArguments: 4
             """,
         )
         assertEquals(KotrailDistinctTypeArguments(listOf("com.acme.HttpHeaders"), listOf("com.acme.Endpoint"), listOf("String", "Long")), configured.distinctTypeArguments)
+        assertEquals(4, configured.nestedTypeArguments.minTypeArguments)
 
         assertFails("rules:\n  distinctTypeArguments:\n    primitives: [Strin]", "kotrail-0.yaml:3:", "accepts a subset of String, Int")
     }

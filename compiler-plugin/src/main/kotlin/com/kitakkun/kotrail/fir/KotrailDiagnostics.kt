@@ -231,6 +231,9 @@ object KotrailDiagnostics : KtDiagnosticsContainer() {
     val TYPE_ARGUMENTS_NOT_DISTINCT =
         tunable2<KtElement, String, String>("TYPE_ARGUMENTS_NOT_DISTINCT", KotrailRule.DISTINCT_TYPE_ARGUMENTS, WHOLE)
 
+    /** Arguments: the declaration's name, its type as written; reported on the type reference. */
+    val NESTED_TYPE_ARGUMENTS = tunable2<KtElement, String, String>("NESTED_TYPE_ARGUMENTS", KotrailRule.NESTED_TYPE_ARGUMENTS, WHOLE)
+
     /** Arguments: the property, the constructor parameter it stores; reported on the property's name, or on the parameter for a property declared in the primary constructor. */
     val NULL_STORED_FROM_PARAMETER =
         tunable2<KtNamedDeclaration, String, String>("NULL_STORED_FROM_PARAMETER", KotrailRule.NO_NULL_STATE_FROM_PARAMETER, NAME)
@@ -929,6 +932,11 @@ object KotrailDiagnosticRenderers : BaseDiagnosticRendererFactory() {
             KotrailDiagnostics.TYPE_ARGUMENTS_NOT_DISTINCT,
             "[Kotrail] ''{0}'' does not say what its {1} hold: wrap them in value classes " +
                 "(`@JvmInline value class UserId(val raw: String)`). A typealias would not stop them from being swapped.",
+        )
+        map.put2(
+            KotrailDiagnostics.NESTED_TYPE_ARGUMENTS,
+            "[Kotrail] ''{0}'' spells out a nested type ({1}): name it with a typealias " +
+                "(`typealias OrdersByUser = Map<UserId, List<Order>>`), or with a class when operations or invariants belong with it.",
         )
         map.put1(
             KotrailDiagnostics.NATIVE_ALLOCATION_IN_LOOP,

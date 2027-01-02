@@ -3,6 +3,7 @@ package com.kitakkun.kotrail.fir.checkers
 import com.kitakkun.kotrail.KotrailDistinctTypeArguments
 import com.kitakkun.kotrail.KotrailRule
 import com.kitakkun.kotrail.fir.KotrailDiagnostics
+import com.kitakkun.kotrail.fir.isSuppressedOrExcluded
 import com.kitakkun.kotrail.fir.kotrailConfig
 import com.kitakkun.kotrail.fir.reportKotrail
 import org.jetbrains.kotlin.diagnostics.DiagnosticReporter
@@ -59,6 +60,13 @@ object DistinctTypeArgumentsChecker : FirCallableDeclarationChecker(MppCheckerKi
             describeParts(declared.type, context.session),
         )
     }
+
+    /** Whether this rule reports [declared], the declaration under check: it is on, finds a repeated type, and is neither suppressed nor excluded here. */
+    context(context: CheckerContext)
+    internal fun reports(declared: DeclaredType): Boolean =
+        context.session.kotrailConfig.isEnabled(KotrailRule.DISTINCT_TYPE_ARGUMENTS) &&
+            isFinding(declared) &&
+            !isSuppressedOrExcluded(listOf(KotrailDiagnostics.TYPE_ARGUMENTS_NOT_DISTINCT.baseName), KotrailRule.DISTINCT_TYPE_ARGUMENTS)
 
     context(context: CheckerContext)
     private fun isFinding(declared: DeclaredType): Boolean {
